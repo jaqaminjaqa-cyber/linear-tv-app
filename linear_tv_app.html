@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>LINEAR TV APP</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Plyr.io Universal Media Player (YouTube, Vimeo, HTML5, S3, HLS) -->
+  <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css" />
+  <script src="https://cdn.plyr.io/3.7.8/plyr.polyfilled.js"></script>
+  <!-- HLS.js for .m3u8 adaptive streams on S3/CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <!-- PapaParse for robust CSV parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <!-- Google Fonts: Inter & Oswald -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #000000;
+      color: #ffffff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body.hide-cursor {
+      cursor: none;
+    }
+
+    /* Fullscreen Universal Player Stage */
+    #player-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: #000000;
+      overflow: hidden;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    #player-mount {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100vw;
+      height: 100vh;
+      transform: translate(-50%, -50%) scale(1.02);
+      pointer-events: none;
+    }
+
+    /* Force Plyr & its underlying video/iframe to fill 100vw x 100vh cleanly */
+    #player-mount .plyr,
+    #player-mount .plyr__video-wrapper,
+    #player-mount .plyr__video-embed,
+    #player-mount iframe,
+    #player-mount video {
+      width: 100% !important;
+      height: 100% !important;
+      max-width: none !important;
+      max-height: none !important;
+      border: 0 !important;
+      object-fit: cover !important;
+      background: #000 !important;
+      pointer-events: none !important;
+    }
+
+    /* Hide Plyr's built-in controls since we have our broadcast HUD */
+    #player-mount .plyr__controls,
+    #player-mount .plyr__control--overlaid {
+      display: none !important;
+    }
+
+    /* Graphic CRT TV Static Canvas */
+    #static-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.16s ease-out;
+    }
+
+    #static-canvas.active {
+      opacity: 1;
+      transition: opacity 0.04s ease-in;
+    }
+
+    #static-scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 21;
+      pointer-events: none;
+      opacity: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 0, 0, 0.38) 3px,
+        rgba(0, 0, 0, 0.38) 4px
+      );
+      transition: opacity 0.16s ease-out;
+    }
+
+    #static-scanlines.active {
+      opacity: 1;
+    }
+
+    /* Gesture & Tap Capture Layer */
+    #gesture-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      touch-action: none;
+    }
+
+    /* Broadcast HUD Transitions */
+    .tv-hud {
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .tv-hud.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .tv-hud-top {
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .tv-hud-top.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .tv-hud-top.visible .interactive-btn {
+      pointer-events: auto;
+    }
+
+    .font-broadcast {
+      font-family: 'Oswald', 'Inter', sans-serif;
+      letter-spacing: 0.04em;
+    }
+
+    /* Progress Line & Glowing Dot */
+    .progress-dot {
+      box-shadow: 0 0 12px 3px rgba(255, 255, 255, 0.95), 0 0 24px 6px rgba(56, 189, 248, 0.8);
+      transition: left 0.25s linear;
+    }
+
+    .progress-fill {
+      transition: width 0.25s linear;
+    }
+
+    /* Black Startup Splash Screen */
+    #startup-screen {
+      position: fixed;
+      inset: 0;
+      background-color: #000000;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.65s ease, visibility 0.65s ease;
+    }
+
+    #startup-screen.hidden-splash {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    @keyframes pulseSubtle {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+
+    .animate-pulse-subtle {
+      animation: pulseSubtle 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. STARTUP SPLASH SCREEN -->
+  <div id="startup-screen" role="button" tabindex="0" aria-label="Start Linear TV App">
+    <div class="px-6 text-center max-w-4xl">
+      <h1 class="font-broadcast text-5xl sm:text-7xl md:text-8xl font-bold tracking-wider text-white uppercase">
+        LINEAR TV APP
+      </h1>
+      <p id="startup-status" class="mt-6 text-sm sm:text-base md:text-lg text-neutral-400 font-medium tracking-widest uppercase animate-pulse-subtle">
+        Scanning broadcast channels...
+      </p>
+      <div id="startup-cta" class="hidden mt-8">
+        <span class="inline-block px-7 py-3.5 rounded-full bg-white text-black font-bold text-sm sm:text-base tracking-wider uppercase shadow-xl hover:bg-neutral-200 transition cursor-pointer">
+          Press Enter or Tap to Start
+        </span>
+      </div>
+      <div id="startup-error" class="hidden mt-6 max-w-md mx-auto bg-red-950/85 border border-red-700/70 rounded-2xl p-4 text-sm text-red-200"></div>
+    </div>
+  </div>
+
+  <!-- 2. FULLSCREEN UNIVERSAL PLAYER STAGE (Plyr + YouTube + Vimeo + S3/HTML5/HLS) -->
+  <div id="player-stage">
+    <div id="player-mount"></div>
+  </div>
+
+  <!-- 3. GRAPHIC TV STATIC OVERLAY -->
+  <canvas id="static-canvas"></canvas>
+  <div id="static-scanlines"></div>
+
+  <!-- DIAGNOSTIC TOAST FOR SANDBOX / EMBED ERRORS -->
+  <div id="error-toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-40 hidden bg-amber-950/95 border border-amber-500/50 text-amber-100 px-5 py-3 rounded-2xl shadow-2xl text-xs sm:text-sm font-medium backdrop-blur-md flex flex-wrap items-center justify-center gap-3 max-w-[92vw]">
+    <span id="error-toast-text"></span>
+    <button id="btn-download-html" class="hidden px-3 py-1.5 rounded-lg bg-white text-black font-bold text-xs uppercase tracking-wider shrink-0 hover:bg-neutral-200 transition cursor-pointer">
+      Download index.html
+    </button>
+  </div>
+
+  <!-- 4. GESTURE & TAP LAYER -->
+  <div id="gesture-layer"></div>
+
+  <!-- MUTED AUTOPLAY BADGE -->
+  <button id="unmute-pill" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-35 px-5 py-2.5 rounded-full bg-red-600/95 hover:bg-red-500 text-white font-bold text-xs sm:text-sm tracking-wider uppercase shadow-2xl border border-white/25 animate-bounce cursor-pointer">
+    Muted — Tap or Press → to Unmute
+  </button>
+
+  <!-- 5. TOP-LEFT CHANNEL BADGE & UTILITY CONTROLS -->
+  <header id="hud-top" class="tv-hud-top fixed top-0 left-0 right-0 z-30 p-4 sm:p-8 md:p-10 flex items-start justify-between gap-4">
+    <div class="flex items-center gap-3 sm:gap-4 bg-black/75 backdrop-blur-md border border-white/15 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-2xl shadow-2xl">
+      <div class="flex flex-col">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+          <span id="hud-channel-number" class="text-xs sm:text-sm font-bold tracking-widest text-neutral-400 uppercase">CH 01</span>
+        </div>
+        <h2 id="hud-channel-name" class="font-broadcast text-2xl sm:text-4xl md:text-5xl font-bold text-white uppercase tracking-wide leading-tight mt-0.5">
+          LOADING
+        </h2>
+      </div>
+    </div>
+
+    <!-- Subtle Touch/Mouse Controls (Auto-fades with HUD after 10s) -->
+    <div class="flex items-center gap-2">
+      <button id="btn-vol-down" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Volume Down (Left Arrow)" aria-label="Volume Down">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M11 5L6 9H2v6h4l5 4V5z"/>
+        </svg>
+      </button>
+      <button id="btn-vol-up" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Volume Up (Right Arrow)" aria-label="Volume Up">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/>
+        </svg>
+      </button>
+      <button id="btn-guide" class="interactive-btn px-3.5 py-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 text-xs sm:text-sm font-semibold tracking-wider uppercase backdrop-blur-md transition active:scale-95" title="Channel Guide (G)" aria-label="Channel Guide">
+        Channels
+      </button>
+      <button id="btn-refresh" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Sync Google Sheet" aria-label="Sync Google Sheet">
+        <svg id="refresh-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 6. VOLUME OSD INDICATOR -->
+  <div id="volume-osd" class="fixed top-28 sm:top-36 right-5 sm:right-10 z-35 opacity-0 pointer-events-none transition-opacity duration-300">
+    <div class="bg-black/85 backdrop-blur-md border border-white/20 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center gap-3.5 min-w-[195px]">
+      <svg class="w-6 h-6 text-sky-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/>
+      </svg>
+      <div class="flex-1">
+        <div class="flex justify-between text-xs font-bold uppercase tracking-wider text-neutral-300 mb-1.5">
+          <span>Volume</span>
+          <span id="volume-percent">80%</span>
+        </div>
+        <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
+          <div id="volume-bar-fill" class="h-full bg-sky-400 rounded-full transition-all duration-150" style="width: 80%;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. LOWER THIRD OVERLAY (Auto-fades after 10 seconds) -->
+  <footer id="hud-lower-third" class="tv-hud fixed bottom-0 left-0 right-0 z-30 p-4 sm:p-8 md:p-10">
+    <div class="max-w-5xl mx-auto bg-gradient-to-r from-black/90 via-black/85 to-black/75 backdrop-blur-xl border border-white/15 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
+      
+      <!-- Progress Line & Moving Dot -->
+      <div class="mb-4 sm:mb-5">
+        <div class="relative w-full h-1.5 bg-white/20 rounded-full flex items-center">
+          <div id="progress-fill" class="progress-fill h-full bg-gradient-to-r from-sky-400 to-white rounded-full" style="width: 0%;"></div>
+          <div id="progress-dot" class="progress-dot absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-white border-2 border-sky-300" style="left: 0%;"></div>
+        </div>
+        <div class="flex justify-between items-center mt-2 text-[11px] sm:text-xs font-medium text-neutral-400 tracking-wider">
+          <span id="time-elapsed">00:00</span>
+          <span class="uppercase text-sky-400/90 font-semibold tracking-widest">On Air</span>
+          <span id="time-total">--:--</span>
+        </div>
+      </div>
+
+      <!-- Show Name & Show Information -->
+      <div class="space-y-1 sm:space-y-1.5">
+        <h3 id="hud-show-name" class="text-xl sm:text-2xl md:text-3xl font-extrabold text-white tracking-tight leading-snug line-clamp-1">
+          Tuning Broadcast...
+        </h3>
+        <p id="hud-show-info" class="text-sm sm:text-base md:text-lg text-neutral-300 font-normal leading-relaxed line-clamp-2">
+          Fetching program guide from Google Sheets
+        </p>
+      </div>
+
+      <!-- Subtle Device Control Hint -->
+      <div class="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-400">
+        <span class="hidden sm:inline">▲▼ Change Channel &nbsp;•&nbsp; ◄► Volume &nbsp;•&nbsp; G Guide</span>
+        <span class="sm:hidden">Swipe Left/Right: Change Channel &nbsp;•&nbsp; Tap: Show Info</span>
+        <span id="hud-channel-count" class="text-neutral-500"></span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 8. CHANNEL GUIDE MODAL -->
+  <div id="guide-modal" class="fixed inset-0 z-40 bg-black/85 backdrop-blur-md hidden items-center justify-center p-4 sm:p-8">
+    <div class="bg-neutral-950 border border-white/15 rounded-3xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-6 py-5 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h3 class="font-broadcast text-2xl sm:text-3xl font-bold uppercase tracking-wide text-white">Channel Lineup</h3>
+          <p class="text-xs text-neutral-400 mt-0.5">Supports YouTube, Vimeo & S3/MP4/HLS links in your Google Sheet</p>
+        </div>
+        <button id="btn-close-guide" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition" aria-label="Close Guide">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div id="guide-list" class="p-4 sm:p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * LINEAR TV APP — UNIVERSAL BROADCAST ENGINE (PLYR + YOUTUBE + VIMEO + S3)
+     * ============================================================================
+     */
+
+    const CSV_FEED_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSJ5JwgWI7W02OuHVC6QUK4Fi_IeyG532sqyjT7z_AoPy6jhnW70PaOqDXZd4JWLAajeGk1wZo3WIE6/pub?gid=0&single=true&output=csv';
+
+    const AppState = {
+      channels: [],            // Ordered array of channel names
+      channelPools: {},        // Map: channelName -> array of video objects
+      channelRuntime: {},      // Map: channelName -> { currentVideo, savedPosition, leftAt, durationSeconds, playedUids }
+      currentChannelIndex: 0,
+      volume: 80,
+      isStarted: false,
+      plyrInstance: null,
+      hlsInstance: null,
+      pendingSeekTime: 0,
+      hudTimeout: null,
+      volumeTimeout: null,
+      cursorTimeout: null,
+      progressInterval: null,
+      staticAnimId: null,
+      staticHideTimeout: null,
+      autoplayCheckTimeout: null,
+      audioCtx: null
+    };
+
+    const DOM = {
+      startupScreen: document.getElementById('startup-screen'),
+      startupStatus: document.getElementById('startup-status'),
+      startupCta: document.getElementById('startup-cta'),
+      startupError: document.getElementById('startup-error'),
+      playerMount: document.getElementById('player-mount'),
+      staticCanvas: document.getElementById('static-canvas'),
+      staticScanlines: document.getElementById('static-scanlines'),
+      errorToast: document.getElementById('error-toast'),
+      errorToastText: document.getElementById('error-toast-text'),
+      btnDownloadHtml: document.getElementById('btn-download-html'),
+      gestureLayer: document.getElementById('gesture-layer'),
+      unmutePill: document.getElementById('unmute-pill'),
+      hudTop: document.getElementById('hud-top'),
+      hudChannelNumber: document.getElementById('hud-channel-number'),
+      hudChannelName: document.getElementById('hud-channel-name'),
+      hudChannelCount: document.getElementById('hud-channel-count'),
+      hudLowerThird: document.getElementById('hud-lower-third'),
+      hudShowName: document.getElementById('hud-show-name'),
+      hudShowInfo: document.getElementById('hud-show-info'),
+      progressFill: document.getElementById('progress-fill'),
+      progressDot: document.getElementById('progress-dot'),
+      timeElapsed: document.getElementById('time-elapsed'),
+      timeTotal: document.getElementById('time-total'),
+      volumeOsd: document.getElementById('volume-osd'),
+      volumePercent: document.getElementById('volume-percent'),
+      volumeBarFill: document.getElementById('volume-bar-fill'),
+      btnVolDown: document.getElementById('btn-vol-down'),
+      btnVolUp: document.getElementById('btn-vol-up'),
+      btnGuide: document.getElementById('btn-guide'),
+      btnRefresh: document.getElementById('btn-refresh'),
+      refreshIcon: document.getElementById('refresh-icon'),
+      guideModal: document.getElementById('guide-modal'),
+      guideList: document.getElementById('guide-list'),
+      btnCloseGuide: document.getElementById('btn-close-guide')
+    };
+
+    /**
+     * ============================================================================
+     * 1. MULTI-PROVIDER URL PARSER (YOUTUBE, VIMEO, S3 / MP4 / WEBM / HLS)
+     * ============================================================================
+     */
+
+    function showErrorToast(message, showDownloadBtn = false) {
+      if (!DOM.errorToast || !DOM.errorToastText) return;
+      DOM.errorToastText.textContent = message;
+      if (DOM.btnDownloadHtml) {
+        if (showDownloadBtn) {
+          DOM.btnDownloadHtml.classList.remove('hidden');
+        } else {
+          DOM.btnDownloadHtml.classList.add('hidden');
+        }
+      }
+      DOM.errorToast.classList.remove('hidden');
+      clearTimeout(AppState.toastTimeout);
+      if (!showDownloadBtn) {
+        AppState.toastTimeout = setTimeout(() => {
+          DOM.errorToast.classList.add('hidden');
+        }, 5000);
+      }
+    }
+
+    function downloadStandaloneHtml() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'linear-tv-app.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    if (DOM.btnDownloadHtml) {
+      DOM.btnDownloadHtml.addEventListener('click', (e) => {
+        e.stopPropagation();
+        downloadStandaloneHtml();
+      });
+    }
+
+    function isSandboxedPreview() {
+      try {
+        return !window.location.origin || window.location.origin === 'null' || window.location.protocol === 'about:' || window.location.protocol === 'blob:';
+      } catch (e) {
+        return true;
+      }
+    }
+
+    function parseVideoSource(rawLink) {
+      if (!rawLink) return null;
+      const cleanUrl = rawLink.trim();
+      if (!cleanUrl) return null;
+
+      // 1. YouTube (watch?v=, youtu.be/, /shorts/, /embed/, /live/)
+      const ytPatterns = [
+        /(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/v\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/,
+        /^([a-zA-Z0-9_-]{11})$/
+      ];
+      for (const regex of ytPatterns) {
+        const match = cleanUrl.match(regex);
+        if (match && match[1]) {
+          return {
+            provider: 'youtube',
+            mediaId: match[1],
+            rawUrl: cleanUrl
+          };
+        }
+      }
+
+      // 2. Vimeo (vimeo.com/123456789, player.vimeo.com/video/123456789, vimeo.com/channels/.../123456789)
+      const vimeoMatch = cleanUrl.match(/(?:vimeo\.com\/(?:video\/|channels\/[^/]+\/|groups\/[^/]+\/videos\/)?|player\.vimeo\.com\/video\/)(\d{6,12})/);
+      if (vimeoMatch && vimeoMatch[1]) {
+        return {
+          provider: 'vimeo',
+          mediaId: vimeoMatch[1],
+          rawUrl: cleanUrl
+        };
+      }
+
+      // 3. HLS Adaptive Stream (.m3u8 on S3 / CloudFront / R2 / CDN)
+      if (/^https?:\/\/.+\.m3u8(\?.*)?$/i.test(cleanUrl)) {
+        return {
+          provider: 'hls',
+          mediaId: null,
+          rawUrl: cleanUrl
+        };
+      }
+
+      // 4. Direct S3 / Static Video File (.mp4, .webm, .ogg, .mov)
+      if (/^https?:\/\/.+\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(cleanUrl)) {
+        return {
+          provider: 'html5',
+          mediaId: null,
+          rawUrl: cleanUrl
+        };
+      }
+
+      return null;
+    }
+
+    async function fetchCsvWithFallback(url) {
+      const cacheBuster = `${url}${url.includes('?') ? '&' : '?'}_cb=${Date.now()}`;
+      try {
+        const res = await fetch(cacheBuster, { cache: 'no-store' });
+        if (res.ok) {
+          return await res.text();
+        }
+      } catch (e) {
+        console.warn('Direct CSV fetch blocked, trying CORS proxy fallback...', e);
+      }
+
+      const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(cacheBuster)}`;
+      const proxyRes = await fetch(proxyUrl);
+      if (!proxyRes.ok) {
+        throw new Error(`Unable to reach Google Sheet (HTTP ${proxyRes.status})`);
+      }
+      return await proxyRes.text();
+    }
+
+    async function fetchAndParseSheet() {
+      const csvText = await fetchCsvWithFallback(CSV_FEED_URL);
+
+      return new Promise((resolve, reject) => {
+        Papa.parse(csvText, {
+          skipEmptyLines: true,
+          complete: (results) => {
+            const rows = results.data || [];
+            if (rows.length === 0) {
+              reject(new Error('The Google Sheet appears to be empty.'));
+              return;
+            }
+
+            let labelIdx = 0;
+            let nameIdx = 1;
+            let infoIdx = 2;
+            let linkIdx = 3;
+            let startRow = 0;
+
+            const firstRowLower = rows[0].map((c) => String(c || '').trim().toLowerCase());
+            const hasHeader = firstRowLower.some((cell) =>
+              cell.includes('label') ||
+              cell.includes('channel') ||
+              cell.includes('show') ||
+              cell.includes('link') ||
+              cell.includes('url')
+            );
+
+            if (hasHeader) {
+              startRow = 1;
+              firstRowLower.forEach((cell, idx) => {
+                if (cell.includes('label') || cell.includes('channel') || cell.includes('category')) labelIdx = idx;
+                else if (cell.includes('name') || cell.includes('title')) nameIdx = idx;
+                else if (cell.includes('info') || cell.includes('desc') || cell.includes('detail')) infoIdx = idx;
+                else if (cell.includes('link') || cell.includes('url') || cell.includes('video')) linkIdx = idx;
+              });
+            }
+
+            const newPools = {};
+            const channelOrder = [];
+            let uidCounter = 1;
+
+            for (let i = startRow; i < rows.length; i++) {
+              const row = rows[i];
+              if (!row || row.length < 2) continue;
+
+              const rawLabel = String(row[labelIdx] || '').trim();
+              const rawShowName = String(row[nameIdx] || '').trim();
+              const rawShowInfo = String(row[infoIdx] || '').trim();
+              let rawLink = String(row[linkIdx] || '').trim();
+
+              if (!parseVideoSource(rawLink)) {
+                const foundCell = row.find((cell) => parseVideoSource(String(cell || '').trim()));
+                if (foundCell) rawLink = String(foundCell).trim();
+              }
+
+              const parsedSource = parseVideoSource(rawLink);
+              if (!rawLabel || !parsedSource) continue;
+
+              const normalizedKey = rawLabel.toUpperCase();
+              if (!newPools[normalizedKey]) {
+                newPools[normalizedKey] = [];
+                channelOrder.push(normalizedKey);
+              }
+
+              newPools[normalizedKey].push({
+                uid: `vid_${uidCounter++}`,
+                channelLabel: normalizedKey,
+                showName: rawShowName || `${normalizedKey} Broadcast`,
+                showInfo: rawShowInfo || 'Live Linear TV Programming',
+                provider: parsedSource.provider,
+                mediaId: parsedSource.mediaId,
+                rawUrl: parsedSource.rawUrl,
+                unplayable: false
+              });
+            }
+
+            if (channelOrder.length === 0) {
+              reject(new Error('No valid YouTube, Vimeo, or S3 video links were found in the sheet.'));
+              return;
+            }
+
+            AppState.channels = channelOrder;
+            AppState.channelPools = newPools;
+
+            channelOrder.forEach((chName) => {
+              if (!AppState.channelRuntime[chName]) {
+                AppState.channelRuntime[chName] = {
+                  currentVideo: null,
+                  savedPosition: 0,
+                  leftAt: null,
+                  durationSeconds: 0,
+                  playedUids: new Set()
+                };
+              }
+            });
+
+            resolve(channelOrder);
+          },
+          error: (err) => reject(err)
+        });
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 2. GRAPHIC CRT TV STATIC TRANSITION
+     * ============================================================================
+     */
+
+    const staticCtx = DOM.staticCanvas.getContext('2d', { alpha: false });
+
+    function resizeStaticCanvas() {
+      DOM.staticCanvas.width = 360;
+      DOM.staticCanvas.height = 202;
+    }
+
+    function renderStaticLoop() {
+      const w = DOM.staticCanvas.width;
+      const h = DOM.staticCanvas.height;
+      const imgData = staticCtx.createImageData(w, h);
+      const buffer = new Uint32Array(imgData.data.buffer);
+      const len = buffer.length;
+
+      for (let i = 0; i < len; i++) {
+        const lum = (Math.random() * 255) | 0;
+        buffer[i] = (255 << 24) | (lum << 16) | (lum << 8) | lum;
+      }
+
+      staticCtx.putImageData(imgData, 0, 0);
+      AppState.staticAnimId = requestAnimationFrame(renderStaticLoop);
+    }
+
+    function playStaticAudioBurst(durationMs = 650) {
+      try {
+        if (!AppState.audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          AppState.audioCtx = new AudioCtx();
+        }
+        if (AppState.audioCtx.state === 'suspended') {
+          AppState.audioCtx.resume();
+        }
+
+        const ctx = AppState.audioCtx;
+        const frameCount = Math.floor(ctx.sampleRate * (durationMs / 1000));
+        const buffer = ctx.createBuffer(1, frameCount, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+
+        for (let i = 0; i < frameCount; i++) {
+          data[i] = (Math.random() * 2 - 1) * 0.14;
+        }
+
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+
+        const bandpass = ctx.createBiquadFilter();
+        bandpass.type = 'bandpass';
+        bandpass.frequency.value = 1050;
+
+        const gainNode = ctx.createGain();
+        const level = (AppState.volume / 100) * 0.16;
+        gainNode.gain.setValueAtTime(level, ctx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
+
+        source.connect(bandpass);
+        bandpass.connect(gainNode);
+        gainNode.connect(ctx.destination);
+        source.start();
+      } catch (e) {}
+    }
+
+    function hideTvStatic() {
+      if (AppState.staticHideTimeout) {
+        clearTimeout(AppState.staticHideTimeout);
+        AppState.staticHideTimeout = null;
+      }
+      DOM.staticCanvas.classList.remove('active');
+      DOM.staticScanlines.classList.remove('active');
+      if (AppState.staticAnimId) {
+        cancelAnimationFrame(AppState.staticAnimId);
+        AppState.staticAnimId = null;
+      }
+    }
+
+    function triggerTvStatic(durationMs = 650) {
+      hideTvStatic();
+      DOM.staticCanvas.classList.add('active');
+      DOM.staticScanlines.classList.add('active');
+      renderStaticLoop();
+      playStaticAudioBurst(durationMs);
+
+      AppState.staticHideTimeout = setTimeout(() => {
+        hideTvStatic();
+      }, durationMs);
+    }
+
+    /**
+     * ============================================================================
+     * 3. UNIVERSAL PLYR.IO ENGINE (YOUTUBE + VIMEO + S3/MP4 + HLS)
+     * ============================================================================
+     */
+
+    function destroyActivePlayer() {
+      if (AppState.autoplayCheckTimeout) {
+        clearTimeout(AppState.autoplayCheckTimeout);
+        AppState.autoplayCheckTimeout = null;
+      }
+      if (AppState.hlsInstance) {
+        try {
+          AppState.hlsInstance.destroy();
+        } catch (e) {}
+        AppState.hlsInstance = null;
+      }
+      if (AppState.plyrInstance) {
+        try {
+          AppState.plyrInstance.destroy();
+        } catch (e) {}
+        AppState.plyrInstance = null;
+      }
+      DOM.playerMount.innerHTML = '';
+    }
+
+    function applyInitialSeekIfNeeded(player) {
+      if (AppState.pendingSeekTime <= 0) return;
+      const target = AppState.pendingSeekTime;
+      const dur = player.duration || 0;
+
+      if (dur > 0 && target >= dur - 2) {
+        AppState.pendingSeekTime = 0;
+        advanceToNextVideoInChannel();
+        return;
+      }
+
+      if (dur > 0) {
+        AppState.pendingSeekTime = 0;
+        try {
+          player.currentTime = target;
+        } catch (e) {}
+      }
+    }
+
+    function scheduleAutoplayVerification(player) {
+      if (AppState.autoplayCheckTimeout) {
+        clearTimeout(AppState.autoplayCheckTimeout);
+      }
+      AppState.autoplayCheckTimeout = setTimeout(() => {
+        if (!player || player !== AppState.plyrInstance) return;
+        if (!player.playing) {
+          player.muted = true;
+          const playPromise = player.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {});
+          }
+          DOM.unmutePill.classList.remove('hidden');
+        }
+      }, 1500);
+    }
+
+    function loadAndPlayVideo(videoObj, startAtSeconds = 0) {
+      destroyActivePlayer();
+      AppState.pendingSeekTime = startAtSeconds > 0 ? startAtSeconds : 0;
+
+      let targetEl;
+
+      if (videoObj.provider === 'youtube' || videoObj.provider === 'vimeo') {
+        targetEl = document.createElement('div');
+        targetEl.setAttribute('data-plyr-provider', videoObj.provider);
+        targetEl.setAttribute('data-plyr-embed-id', videoObj.mediaId);
+        DOM.playerMount.appendChild(targetEl);
+      } else {
+        targetEl = document.createElement('video');
+        targetEl.setAttribute('playsinline', '');
+        targetEl.setAttribute('crossorigin', 'anonymous');
+        DOM.playerMount.appendChild(targetEl);
+
+        if (videoObj.provider === 'hls' && window.Hls && window.Hls.isSupported()) {
+          const hls = new Hls({ enableWorker: true });
+          hls.loadSource(videoObj.rawUrl);
+          hls.attachMedia(targetEl);
+          AppState.hlsInstance = hls;
+        } else {
+          targetEl.src = videoObj.rawUrl;
+        }
+      }
+
+      const player = new Plyr(targetEl, {
+        autoplay: true,
+        controls: [],
+        clickToPlay: false,
+        keyboard: { focused: false, global: false },
+        fullscreen: { enabled: false },
+        youtube: {
+          noCookie: false,
+          rel: 0,
+          showinfo: 0,
+          iv_load_policy: 3,
+          modestbranding: 1,
+          playsinline: 1,
+          start: Math.max(0, Math.floor(startAtSeconds))
+        },
+        vimeo: {
+          byline: false,
+          portrait: false,
+          title: false,
+          transparent: false,
+          playsinline: true
+        }
+      });
+
+      AppState.plyrInstance = player;
+
+      player.on('ready', () => {
+        if (player !== AppState.plyrInstance) return;
+        // Ensure any injected iframe carries strict-origin-when-cross-origin
+        const iframe = DOM.playerMount.querySelector('iframe');
+        if (iframe) {
+          iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        }
+        player.volume = AppState.volume / 100;
+        const p = player.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {});
+        }
+        scheduleAutoplayVerification(player);
+      });
+
+      player.on('loadedmetadata', () => {
+        if (player !== AppState.plyrInstance) return;
+        const chName = AppState.channels[AppState.currentChannelIndex];
+        if (chName && player.duration > 0) {
+          AppState.channelRuntime[chName].durationSeconds = player.duration;
+        }
+        applyInitialSeekIfNeeded(player);
+      });
+
+      player.on('playing', () => {
+        if (player !== AppState.plyrInstance) return;
+        if (AppState.autoplayCheckTimeout) {
+          clearTimeout(AppState.autoplayCheckTimeout);
+        }
+        const chName = AppState.channels[AppState.currentChannelIndex];
+        if (chName && player.duration > 0) {
+          AppState.channelRuntime[chName].durationSeconds = player.duration;
+        }
+        applyInitialSeekIfNeeded(player);
+
+        if (!player.muted) {
+          player.volume = AppState.volume / 100;
+          DOM.unmutePill.classList.add('hidden');
+        }
+      });
+
+      player.on('ended', () => {
+        if (player !== AppState.plyrInstance) return;
+        advanceToNextVideoInChannel();
+      });
+
+      player.on('error', (event) => {
+        if (player !== AppState.plyrInstance) return;
+        console.warn('Plyr playback error:', event);
+
+        if (videoObj.provider === 'youtube' && isSandboxedPreview()) {
+          showErrorToast(
+            'Sandboxed preview blocks YouTube Referer (Error 153). Download index.html to run locally—or use Vimeo / S3 links in your Sheet:',
+            true
+          );
+          return;
+        }
+
+        videoObj.unplayable = true;
+        showErrorToast(`Unable to play "${videoObj.showName}" — tuning next show...`);
+        advanceToNextVideoInChannel();
+      });
+    }
+
+    function unlockAudioAndResume() {
+      try {
+        if (!AppState.audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) AppState.audioCtx = new AudioCtx();
+        }
+        if (AppState.audioCtx && AppState.audioCtx.state === 'suspended') {
+          AppState.audioCtx.resume();
+        }
+      } catch (e) {}
+
+      if (AppState.plyrInstance) {
+        try {
+          AppState.plyrInstance.muted = false;
+          AppState.plyrInstance.volume = AppState.volume / 100;
+          if (!AppState.plyrInstance.playing) {
+            const p = AppState.plyrInstance.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      DOM.unmutePill.classList.add('hidden');
+    }
+
+    function getActiveCurrentTime() {
+      if (AppState.plyrInstance && typeof AppState.plyrInstance.currentTime === 'number') {
+        return AppState.plyrInstance.currentTime || 0;
+      }
+      return 0;
+    }
+
+    function getActiveDuration() {
+      if (AppState.plyrInstance && typeof AppState.plyrInstance.duration === 'number') {
+        return AppState.plyrInstance.duration || 0;
+      }
+      return 0;
+    }
+
+    /**
+     * ============================================================================
+     * 4. SIMULATED LIVE BROADCAST TIMELINE ENGINE
+     * ============================================================================
+     */
+
+    function chooseRandomVideoForChannel(channelName) {
+      const allVideos = AppState.channelPools[channelName] || [];
+      const playableVideos = allVideos.filter((v) => !v.unplayable);
+      const pool = playableVideos.length > 0 ? playableVideos : allVideos;
+
+      if (pool.length === 0) return null;
+      if (pool.length === 1) return pool[0];
+
+      const runtime = AppState.channelRuntime[channelName];
+      let unplayed = pool.filter((v) => !runtime.playedUids.has(v.uid));
+
+      if (unplayed.length === 0) {
+        runtime.playedUids.clear();
+        unplayed = pool.filter((v) => !runtime.currentVideo || v.uid !== runtime.currentVideo.uid);
+      }
+
+      const selected = unplayed[Math.floor(Math.random() * unplayed.length)];
+      runtime.playedUids.add(selected.uid);
+      return selected;
+    }
+
+    function recordChannelDeparture() {
+      if (!AppState.isStarted || AppState.channels.length === 0) return;
+      const departingChannel = AppState.channels[AppState.currentChannelIndex];
+      const runtime = AppState.channelRuntime[departingChannel];
+      if (!runtime || !runtime.currentVideo) return;
+
+      const currentPos = getActiveCurrentTime();
+      const knownDur = getActiveDuration();
+
+      if (currentPos > 0) {
+        runtime.savedPosition = currentPos;
+      }
+      if (knownDur > 0) {
+        runtime.durationSeconds = knownDur;
+      }
+      runtime.leftAt = Date.now();
+    }
+
+    function tuneToChannel(newIndex, isInitialTune = false) {
+      if (AppState.channels.length === 0) return;
+
+      const total = AppState.channels.length;
+      const targetIndex = ((newIndex % total) + total) % total;
+
+      if (!isInitialTune) {
+        recordChannelDeparture();
+        triggerTvStatic(650);
+      }
+
+      AppState.currentChannelIndex = targetIndex;
+      const channelName = AppState.channels[targetIndex];
+      const runtime = AppState.channelRuntime[channelName];
+
+      let videoToAir = runtime.currentVideo;
+      let startOffsetSeconds = 0;
+
+      if (!videoToAir) {
+        videoToAir = chooseRandomVideoForChannel(channelName);
+        runtime.currentVideo = videoToAir;
+        runtime.savedPosition = 0;
+        runtime.durationSeconds = 0;
+        startOffsetSeconds = 0;
+      } else if (runtime.leftAt) {
+        const elapsedAway = (Date.now() - runtime.leftAt) / 1000;
+        const virtualPosition = runtime.savedPosition + elapsedAway;
+
+        if (runtime.durationSeconds > 0 && virtualPosition < runtime.durationSeconds - 2) {
+          startOffsetSeconds = virtualPosition;
+        } else {
+          videoToAir = chooseRandomVideoForChannel(channelName);
+          runtime.currentVideo = videoToAir;
+          runtime.savedPosition = 0;
+          runtime.durationSeconds = 0;
+          startOffsetSeconds = 0;
+        }
+      }
+
+      runtime.leftAt = null;
+
+      updateHudContent(targetIndex, channelName, videoToAir);
+      showHudForTenSeconds();
+      updateProgressDisplay(startOffsetSeconds, runtime.durationSeconds);
+
+      if (videoToAir) {
+        loadAndPlayVideo(videoToAir, startOffsetSeconds);
+      }
+    }
+
+    function advanceToNextVideoInChannel() {
+      const channelName = AppState.channels[AppState.currentChannelIndex];
+      if (!channelName) return;
+
+      const runtime = AppState.channelRuntime[channelName];
+      const pool = AppState.channelPools[channelName] || [];
+      const playableRemaining = pool.filter((v) => !v.unplayable);
+
+      if (playableRemaining.length === 0) {
+        DOM.hudShowName.textContent = 'Broadcast Signal Restricted';
+        DOM.hudShowInfo.textContent = 'All videos in this channel have external embedding disabled.';
+        showHudForTenSeconds();
+        return;
+      }
+
+      const nextVideo = chooseRandomVideoForChannel(channelName);
+      runtime.currentVideo = nextVideo;
+      runtime.savedPosition = 0;
+      runtime.durationSeconds = 0;
+      runtime.leftAt = null;
+
+      updateHudContent(AppState.currentChannelIndex, channelName, nextVideo);
+      showHudForTenSeconds();
+      updateProgressDisplay(0, 0);
+
+      if (nextVideo) {
+        loadAndPlayVideo(nextVideo, 0);
+      }
+    }
+
+    function channelUp() {
+      if (!AppState.isStarted) return;
+      tuneToChannel(AppState.currentChannelIndex + 1);
+    }
+
+    function channelDown() {
+      if (!AppState.isStarted) return;
+      tuneToChannel(AppState.currentChannelIndex - 1);
+    }
+
+    /**
+     * ============================================================================
+     * 5. BROADCAST HUD (10-SECOND AUTO-FADE), PROGRESS LINE & VOLUME OSD
+     * ============================================================================
+     */
+
+    function updateHudContent(index, channelName, videoObj) {
+      const chNum = String(index + 1).padStart(2, '0');
+      DOM.hudChannelNumber.textContent = `CH ${chNum}`;
+      DOM.hudChannelName.textContent = channelName;
+      DOM.hudChannelCount.textContent = `Channel ${index + 1} of ${AppState.channels.length}`;
+
+      if (videoObj) {
+        DOM.hudShowName.textContent = videoObj.showName;
+        DOM.hudShowInfo.textContent = videoObj.showInfo;
+      }
+    }
+
+    function showHudForTenSeconds() {
+      DOM.hudTop.classList.add('visible');
+      DOM.hudLowerThird.classList.add('visible');
+
+      if (AppState.hudTimeout) {
+        clearTimeout(AppState.hudTimeout);
+      }
+
+      AppState.hudTimeout = setTimeout(() => {
+        DOM.hudTop.classList.remove('visible');
+        DOM.hudLowerThird.classList.remove('visible');
+      }, 10000);
+    }
+
+    function formatClock(seconds) {
+      if (!seconds || isNaN(seconds) || seconds < 0) return '00:00';
+      const hrs = Math.floor(seconds / 3600);
+      const mins = Math.floor((seconds % 3600) / 60);
+      const secs = Math.floor(seconds % 60);
+      if (hrs > 0) {
+        return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function updateProgressDisplay(currentTime, duration) {
+      DOM.timeElapsed.textContent = formatClock(currentTime);
+      DOM.timeTotal.textContent = duration > 0 ? formatClock(duration) : '--:--';
+
+      let pct = 0;
+      if (duration > 0) {
+        pct = Math.min(100, Math.max(0, (currentTime / duration) * 100));
+      }
+      DOM.progressFill.style.width = `${pct}%`;
+      DOM.progressDot.style.left = `${pct}%`;
+    }
+
+    function startProgressLoop() {
+      if (AppState.progressInterval) clearInterval(AppState.progressInterval);
+      AppState.progressInterval = setInterval(() => {
+        if (!AppState.isStarted) return;
+        const chName = AppState.channels[AppState.currentChannelIndex];
+        if (!chName) return;
+
+        const runtime = AppState.channelRuntime[chName];
+        const cur = getActiveCurrentTime();
+        const dur = getActiveDuration() || runtime.durationSeconds;
+
+        if (dur > 0) {
+          runtime.durationSeconds = dur;
+        }
+        updateProgressDisplay(cur, dur);
+      }, 250);
+    }
+
+    function adjustVolume(delta) {
+      AppState.volume = Math.min(100, Math.max(0, AppState.volume + delta));
+
+      if (AppState.plyrInstance) {
+        try {
+          AppState.plyrInstance.muted = false;
+          AppState.plyrInstance.volume = AppState.volume / 100;
+        } catch (e) {}
+      }
+      DOM.unmutePill.classList.add('hidden');
+
+      DOM.volumePercent.textContent = `${AppState.volume}%`;
+      DOM.volumeBarFill.style.width = `${AppState.volume}%`;
+      DOM.volumeOsd.classList.remove('opacity-0');
+      DOM.volumeOsd.classList.add('opacity-100');
+
+      if (AppState.volumeTimeout) clearTimeout(AppState.volumeTimeout);
+      AppState.volumeTimeout = setTimeout(() => {
+        DOM.volumeOsd.classList.remove('opacity-100');
+        DOM.volumeOsd.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    /**
+     * ============================================================================
+     * 6. CHANNEL GUIDE MODAL & LIVE RESYNC
+     * ============================================================================
+     */
+
+    function openChannelGuide() {
+      DOM.guideList.innerHTML = '';
+      AppState.channels.forEach((chName, idx) => {
+        const isCurrent = idx === AppState.currentChannelIndex;
+        const count = (AppState.channelPools[chName] || []).length;
+        const runtime = AppState.channelRuntime[chName];
+        const subtitle = runtime && runtime.currentVideo ? runtime.currentVideo.showName : `${count} shows in rotation`;
+
+        const card = document.createElement('button');
+        card.className = `text-left p-4 rounded-2xl border transition flex items-center justify-between gap-3 ${
+          isCurrent
+            ? 'bg-sky-500/20 border-sky-400 text-white'
+            : 'bg-white/5 hover:bg-white/10 border-white/10 text-neutral-200'
+        }`;
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold tracking-widest uppercase ${isCurrent ? 'text-sky-400' : 'text-neutral-400'}">
+                CH ${String(idx + 1).padStart(2, '0')}
+              </span>
+              ${isCurrent ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-red-600 text-white font-bold uppercase">Live</span>' : ''}
+            </div>
+            <div class="font-broadcast text-xl font-bold uppercase tracking-wide truncate mt-0.5">${chName}</div>
+            <div class="text-xs text-neutral-400 truncate mt-0.5">${subtitle}</div>
+          </div>
+          <span class="text-xs font-medium text-neutral-500 shrink-0">${count} vids</span>
+        `;
+        card.addEventListener('click', () => {
+          closeChannelGuide();
+          if (idx !== AppState.currentChannelIndex) {
+            tuneToChannel(idx);
+          } else {
+            showHudForTenSeconds();
+          }
+        });
+        DOM.guideList.appendChild(card);
+      });
+
+      DOM.guideModal.classList.remove('hidden');
+      DOM.guideModal.classList.add('flex');
+    }
+
+    function closeChannelGuide() {
+      DOM.guideModal.classList.add('hidden');
+      DOM.guideModal.classList.remove('flex');
+    }
+
+    async function resyncGoogleSheet() {
+      DOM.refreshIcon.classList.add('animate-spin');
+      try {
+        const currentName = AppState.channels[AppState.currentChannelIndex];
+        await fetchAndParseSheet();
+        const foundIdx = AppState.channels.indexOf(currentName);
+        if (foundIdx !== -1) {
+          AppState.currentChannelIndex = foundIdx;
+        } else {
+          tuneToChannel(0);
+        }
+        updateHudContent(
+          AppState.currentChannelIndex,
+          AppState.channels[AppState.currentChannelIndex],
+          AppState.channelRuntime[AppState.channels[AppState.currentChannelIndex]]?.currentVideo
+        );
+        showHudForTenSeconds();
+      } catch (err) {
+        console.error('Sheet resync failed:', err);
+      } finally {
+        setTimeout(() => DOM.refreshIcon.classList.remove('animate-spin'), 500);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 7. CROSS-DEVICE INPUTS (DESKTOP, SMART TV REMOTE & MOBILE TOUCH SWIPES)
+     * ============================================================================
+     */
+
+    window.addEventListener('keydown', (e) => {
+      if (!AppState.isStarted) {
+        if (AppState.channels.length > 0) {
+          startBroadcast();
+        }
+        return;
+      }
+
+      if (!DOM.guideModal.classList.contains('hidden')) {
+        if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'g' || e.key === 'G') {
+          e.preventDefault();
+          closeChannelGuide();
+        }
+        return;
+      }
+
+      unlockAudioAndResume();
+
+      switch (e.key) {
+        case 'ArrowUp':
+        case 'ChannelUp':
+        case 'PageUp':
+          e.preventDefault();
+          channelUp();
+          break;
+        case 'ArrowDown':
+        case 'ChannelDown':
+        case 'PageDown':
+          e.preventDefault();
+          channelDown();
+          break;
+        case 'ArrowRight':
+        case 'VolumeUp':
+          e.preventDefault();
+          adjustVolume(10);
+          break;
+        case 'ArrowLeft':
+        case 'VolumeDown':
+          e.preventDefault();
+          adjustVolume(-10);
+          break;
+        case 'Enter':
+        case ' ':
+        case 'i':
+        case 'I':
+          e.preventDefault();
+          showHudForTenSeconds();
+          break;
+        case 'g':
+        case 'G':
+          e.preventDefault();
+          openChannelGuide();
+          break;
+      }
+    });
+
+    // Touch Swipe Gestures for Mobile Phones & Tablets
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+
+    DOM.gestureLayer.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchStartTime = Date.now();
+    }, { passive: true });
+
+    DOM.gestureLayer.addEventListener('touchend', (e) => {
+      if (!AppState.isStarted || e.changedTouches.length !== 1) return;
+
+      unlockAudioAndResume();
+
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      const elapsed = Date.now() - touchStartTime;
+
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2 && elapsed < 800) {
+        if (dx < 0) {
+          channelUp();
+        } else {
+          channelDown();
+        }
+      } else if (Math.abs(dx) < 15 && Math.abs(dy) < 15) {
+        showHudForTenSeconds();
+      }
+    }, { passive: true });
+
+    DOM.gestureLayer.addEventListener('click', () => {
+      if (AppState.isStarted) {
+        unlockAudioAndResume();
+        showHudForTenSeconds();
+      }
+    });
+
+    DOM.unmutePill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      unlockAudioAndResume();
+      showHudForTenSeconds();
+    });
+
+    DOM.btnVolDown.addEventListener('click', (e) => {
+      e.stopPropagation();
+      adjustVolume(-10);
+      showHudForTenSeconds();
+    });
+
+    DOM.btnVolUp.addEventListener('click', (e) => {
+      e.stopPropagation();
+      adjustVolume(10);
+      showHudForTenSeconds();
+    });
+
+    DOM.btnGuide.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openChannelGuide();
+    });
+
+    DOM.btnCloseGuide.addEventListener('click', closeChannelGuide);
+
+    DOM.btnRefresh.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resyncGoogleSheet();
+    });
+
+    window.addEventListener('mousemove', () => {
+      document.body.classList.remove('hide-cursor');
+      if (AppState.cursorTimeout) clearTimeout(AppState.cursorTimeout);
+      if (AppState.isStarted) {
+        AppState.cursorTimeout = setTimeout(() => {
+          document.body.classList.add('hide-cursor');
+        }, 3500);
+      }
+    });
+
+    /**
+     * ============================================================================
+     * 8. STARTUP INITIALIZATION
+     * ============================================================================
+     */
+
+    function startBroadcast() {
+      if (AppState.isStarted || AppState.channels.length === 0) return;
+      AppState.isStarted = true;
+
+      unlockAudioAndResume();
+      DOM.startupScreen.classList.add('hidden-splash');
+
+      startProgressLoop();
+      tuneToChannel(0, true);
+    }
+
+    async function initApp() {
+      resizeStaticCanvas();
+      window.addEventListener('resize', resizeStaticCanvas);
+
+      try {
+        const channels = await fetchAndParseSheet();
+        DOM.startupStatus.textContent = `${channels.length} Channels Discovered`;
+        DOM.startupStatus.classList.remove('animate-pulse-subtle');
+        DOM.startupCta.classList.remove('hidden');
+
+        DOM.startupScreen.addEventListener('click', startBroadcast);
+
+        setTimeout(() => {
+          if (!AppState.isStarted) {
+            startBroadcast();
+          }
+        }, 2000);
+      } catch (err) {
+        DOM.startupStatus.classList.add('hidden');
+        DOM.startupError.classList.remove('hidden');
+        DOM.startupError.innerHTML = `
+          <p class="font-bold mb-1">Channel Feed Unavailable</p>
+          <p class="text-xs opacity-90">${err.message}</p>
+          <button onclick="location.reload()" class="mt-3 px-4 py-1.5 rounded-lg bg-white text-black text-xs font-bold uppercase">Retry</button>
+        `;
+      }
+    }
+
+    window.addEventListener('load', initApp);
+  </script>
+</body>
+</html>
