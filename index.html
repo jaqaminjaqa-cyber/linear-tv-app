@@ -80,6 +80,18 @@
       pointer-events: none !important;
     }
 
+    /* Allow direct tap on underlying player if mobile browser requires manual play tap */
+    body.mobile-tap-to-play #player-stage,
+    body.mobile-tap-to-play #player-mount,
+    body.mobile-tap-to-play #player-mount iframe,
+    body.mobile-tap-to-play #player-mount video {
+      pointer-events: auto !important;
+    }
+
+    body.mobile-tap-to-play #gesture-layer {
+      pointer-events: none !important;
+    }
+
     /* Hide Plyr's built-in controls since we have our broadcast HUD */
     #player-mount .plyr__controls,
     #player-mount .plyr__control--overlaid {
@@ -841,13 +853,23 @@
           }
           DOM.unmutePill.classList.remove('hidden');
         }
+        // Second verification: if mobile OS still blocks script-initiated play(), let user tap the iframe directly
+        setTimeout(() => {
+          if (player === AppState.plyrInstance && !player.playing) {
+            document.body.classList.add('mobile-tap-to-play');
+            DOM.unmutePill.textContent = 'Tap Video to Play';
+            DOM.unmutePill.classList.remove('hidden');
+          }
+        }, 1200);
       }, 900);
     }
 
     function loadAndPlayVideo(videoObj, startAtSeconds = 0) {
       destroyActivePlayer();
+      document.body.classList.remove('mobile-tap-to-play');
+      DOM.unmutePill.textContent = 'Muted — Tap or Press → to Unmute';
       AppState.pendingSeekTime = startAtSeconds > 0 ? startAtSeconds : 0;
-      const startMuted = AppState.isMobileTouch && !AppState.userUnlockedAudio;
+      const startMuted = AppState.isMobileTouch;
 
       // Mediaset Play & Standalone Player IFrame Embed Handler
       if (videoObj.provider === 'iframe') {
@@ -959,10 +981,14 @@
 
       player.on('ready', () => {
         if (player !== AppState.plyrInstance) return;
-        // Ensure any injected iframe carries strict-origin-when-cross-origin
+        // Ensure any injected iframe carries strict-origin-when-cross-origin & autoplay allow flags
         const iframe = DOM.playerMount.querySelector('iframe');
         if (iframe) {
           iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          iframe.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+          if (startMuted && iframe.src && !iframe.src.includes('mute=1')) {
+            iframe.src = `${iframe.src}${iframe.src.includes('?') ? '&' : '?'}mute=1&autoplay=1&playsinline=1`;
+          }
         }
         if (startMuted) {
           player.muted = true;
@@ -992,6 +1018,8 @@
 
       player.on('playing', () => {
         if (player !== AppState.plyrInstance) return;
+        document.body.classList.remove('mobile-tap-to-play');
+        DOM.unmutePill.textContent = 'Muted — Tap or Press → to Unmute';
         if (AppState.autoplayCheckTimeout) {
           clearTimeout(AppState.autoplayCheckTimeout);
         }
@@ -1554,12 +1582,19 @@
         DOM.startupCta.classList.remove('hidden');
 
         DOM.startupScreen.addEventListener('click', startBroadcast);
+        DOM.startupScreen.addEventListener('touchend', (e) => {
+          e.preventDefault();
+          startBroadcast();
+        }, { passive: false });
 
-        setTimeout(() => {
-          if (!AppState.isStarted) {
-            startBroadcast();
-          }
-        }, 2000);
+        // On desktop/TV browsers, auto-start after 2s; on mobile touch browsers, wait for genuine user tap so OS allows autoplay
+        if (!AppState.isMobileTouch) {
+          setTimeout(() => {
+            if (!AppState.isStarted) {
+              startBroadcast();
+            }
+          }, 2000);
+        }
       } catch (err) {
         DOM.startupStatus.classList.add('hidden');
         DOM.startupError.classList.remove('hidden');
