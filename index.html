@@ -374,6 +374,8 @@
       currentChannelIndex: 0,
       volume: 80,
       isStarted: false,
+      isMobileTouch: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0),
+      userUnlockedAudio: false,
       plyrInstance: null,
       hlsInstance: null,
       pendingSeekTime: 0,
@@ -839,12 +841,13 @@
           }
           DOM.unmutePill.classList.remove('hidden');
         }
-      }, 1500);
+      }, 900);
     }
 
     function loadAndPlayVideo(videoObj, startAtSeconds = 0) {
       destroyActivePlayer();
       AppState.pendingSeekTime = startAtSeconds > 0 ? startAtSeconds : 0;
+      const startMuted = AppState.isMobileTouch && !AppState.userUnlockedAudio;
 
       // Mediaset Play & Standalone Player IFrame Embed Handler
       if (videoObj.provider === 'iframe') {
@@ -901,8 +904,13 @@
       } else {
         targetEl = document.createElement('video');
         targetEl.setAttribute('playsinline', '');
+        targetEl.setAttribute('webkit-playsinline', '');
         targetEl.setAttribute('autoplay', '');
         targetEl.setAttribute('preload', 'auto');
+        if (startMuted) {
+          targetEl.muted = true;
+          targetEl.setAttribute('muted', '');
+        }
         DOM.playerMount.appendChild(targetEl);
 
         if (videoObj.provider === 'hls' && window.Hls && window.Hls.isSupported()) {
@@ -918,6 +926,7 @@
 
       const player = new Plyr(targetEl, {
         autoplay: true,
+        muted: startMuted,
         controls: [],
         clickToPlay: false,
         keyboard: { focused: false, global: false },
@@ -929,6 +938,7 @@
           iv_load_policy: 3,
           modestbranding: 1,
           playsinline: 1,
+          mute: startMuted ? 1 : 0,
           start: Math.max(0, Math.floor(startAtSeconds))
         },
         vimeo: {
@@ -936,11 +946,16 @@
           portrait: false,
           title: false,
           transparent: false,
+          muted: startMuted,
           playsinline: true
         }
       });
 
       AppState.plyrInstance = player;
+
+      if (startMuted) {
+        DOM.unmutePill.classList.remove('hidden');
+      }
 
       player.on('ready', () => {
         if (player !== AppState.plyrInstance) return;
@@ -949,10 +964,19 @@
         if (iframe) {
           iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
         }
-        player.volume = AppState.volume / 100;
+        if (startMuted) {
+          player.muted = true;
+        } else {
+          player.muted = false;
+          player.volume = AppState.volume / 100;
+        }
         const p = player.play();
         if (p && typeof p.catch === 'function') {
-          p.catch(() => {});
+          p.catch(() => {
+            player.muted = true;
+            player.play().catch(() => {});
+            DOM.unmutePill.classList.remove('hidden');
+          });
         }
         scheduleAutoplayVerification(player);
       });
@@ -1012,6 +1036,7 @@
     }
 
     function unlockAudioAndResume() {
+      AppState.userUnlockedAudio = true;
       try {
         if (!AppState.audioCtx) {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -1438,8 +1463,6 @@
     DOM.gestureLayer.addEventListener('touchend', (e) => {
       if (!AppState.isStarted || e.changedTouches.length !== 1) return;
 
-      unlockAudioAndResume();
-
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
       const elapsed = Date.now() - touchStartTime;
@@ -1451,6 +1474,7 @@
           channelDown();
         }
       } else if (Math.abs(dx) < 15 && Math.abs(dy) < 15) {
+        unlockAudioAndResume();
         showHudForTenSeconds();
       }
     }, { passive: true });
