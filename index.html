@@ -517,12 +517,46 @@
         };
       }
 
-      // 4. Direct S3 / Static Video File (.mp4, .webm, .ogg, .mov)
-      if (/^https?:\/\/.+\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(cleanUrl)) {
+      // 4. Facebook Video Links (facebook.com/watch, /videos/, /reel/, fb.watch/)
+      if (/(?:facebook\.com\/(?:watch\/?\?v=|.*\/videos\/|reel\/|share\/v\/)|fb\.watch\/)/i.test(cleanUrl)) {
+        return {
+          provider: 'facebook',
+          mediaId: null,
+          rawUrl: cleanUrl
+        };
+      }
+
+      // 5. Mediaset Play / Generic Standalone Web Player IFrames (e.g. static3.mediasetplay.mediaset.it)
+      if (/^https?:\/\/(?:static\d*\.)?mediasetplay\.mediaset\.it\/player\/.+/i.test(cleanUrl)) {
+        return {
+          provider: 'iframe',
+          mediaId: null,
+          rawUrl: cleanUrl
+        };
+      }
+
+      // 6. Direct S3 / Cloud Storage / Static Video Files (including extensionless S3 keys & pre-signed URLs)
+      if (
+        /^s3:\/\/.+/i.test(cleanUrl) ||
+        /^https?:\/\/.+\.(mp4|webm|ogg|mov|m4v|mkv)(\?.*)?$/i.test(cleanUrl) ||
+        /^https?:\/\/(?:[^/]+\.)?s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com\/.+/i.test(cleanUrl) ||
+        /^https?:\/\/storage\.googleapis\.com\/.+/i.test(cleanUrl) ||
+        /^https?:\/\/[^/]+\.r2\.dev\/.+/i.test(cleanUrl)
+      ) {
+        let resolvedUrl = cleanUrl;
+        if (/^s3:\/\//i.test(cleanUrl)) {
+          const withoutScheme = cleanUrl.replace(/^s3:\/\//i, '');
+          const slashIdx = withoutScheme.indexOf('/');
+          if (slashIdx > 0) {
+            const bucket = withoutScheme.slice(0, slashIdx);
+            const key = withoutScheme.slice(slashIdx + 1);
+            resolvedUrl = `https://${bucket}.s3.amazonaws.com/${key}`;
+          }
+        }
         return {
           provider: 'html5',
           mediaId: null,
-          rawUrl: cleanUrl
+          rawUrl: resolvedUrl
         };
       }
 
@@ -626,7 +660,7 @@
             }
 
             if (channelOrder.length === 0) {
-              reject(new Error('No valid YouTube, Vimeo, or S3 video links were found in the sheet.'));
+              reject(new Error('No valid YouTube, Vimeo, Facebook, or S3 video links were found in the sheet.'));
               return;
             }
 
@@ -768,6 +802,7 @@
         } catch (e) {}
         AppState.plyrInstance = null;
       }
+      AppState.fbMode = false;
       DOM.playerMount.innerHTML = '';
     }
 
@@ -811,6 +846,51 @@
       destroyActivePlayer();
       AppState.pendingSeekTime = startAtSeconds > 0 ? startAtSeconds : 0;
 
+      // Mediaset Play & Standalone Player IFrame Embed Handler
+      if (videoObj.provider === 'iframe') {
+        AppState.fbMode = true;
+        AppState.fbStartTime = Date.now();
+        AppState.fbBaseOffset = Math.max(0, Math.floor(startAtSeconds));
+
+        let embedUrl = videoObj.rawUrl;
+        if (!/autoplay=/i.test(embedUrl)) {
+          const hashIdx = embedUrl.indexOf('#');
+          const basePart = hashIdx >= 0 ? embedUrl.slice(0, hashIdx) : embedUrl;
+          const hashPart = hashIdx >= 0 ? embedUrl.slice(hashIdx) : '';
+          embedUrl = `${basePart}${basePart.includes('?') ? '&' : '?'}autoplay=true${hashPart}`;
+        }
+
+        const customFrame = document.createElement('iframe');
+        customFrame.src = embedUrl;
+        customFrame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+        customFrame.setAttribute('allowfullscreen', 'true');
+        customFrame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        customFrame.style.cssText = 'width:100%;height:100%;border:none;overflow:hidden;background:#000;';
+        DOM.playerMount.appendChild(customFrame);
+        return;
+      }
+
+      // Facebook Video Embed Handler (with dynamic viewport dimensions for reliable playback)
+      if (videoObj.provider === 'facebook') {
+        AppState.fbMode = true;
+        AppState.fbStartTime = Date.now();
+        AppState.fbBaseOffset = Math.max(0, Math.floor(startAtSeconds));
+
+        const w = Math.max(640, window.innerWidth);
+        const h = Math.max(360, window.innerHeight);
+        const fbFrame = document.createElement('iframe');
+        const encodedHref = encodeURIComponent(videoObj.rawUrl);
+        fbFrame.src = `https://www.facebook.com/plugins/video.php?href=${encodedHref}&width=${w}&height=${h}&show_text=false&autoplay=true&mute=0&t=${AppState.fbBaseOffset}`;
+        fbFrame.width = String(w);
+        fbFrame.height = String(h);
+        fbFrame.setAttribute('allow', 'autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen');
+        fbFrame.setAttribute('allowfullscreen', 'true');
+        fbFrame.setAttribute('scrolling', 'no');
+        fbFrame.style.cssText = 'width:100%;height:100%;border:none;overflow:hidden;background:#000;';
+        DOM.playerMount.appendChild(fbFrame);
+        return;
+      }
+
       let targetEl;
 
       if (videoObj.provider === 'youtube' || videoObj.provider === 'vimeo') {
@@ -821,7 +901,8 @@
       } else {
         targetEl = document.createElement('video');
         targetEl.setAttribute('playsinline', '');
-        targetEl.setAttribute('crossorigin', 'anonymous');
+        targetEl.setAttribute('autoplay', '');
+        targetEl.setAttribute('preload', 'auto');
         DOM.playerMount.appendChild(targetEl);
 
         if (videoObj.provider === 'hls' && window.Hls && window.Hls.isSupported()) {
@@ -831,6 +912,7 @@
           AppState.hlsInstance = hls;
         } else {
           targetEl.src = videoObj.rawUrl;
+          targetEl.load();
         }
       }
 
@@ -918,8 +1000,13 @@
           return;
         }
 
+        if (videoObj.provider === 'html5' || videoObj.provider === 'hls') {
+          showErrorToast(`S3/Static video blocked or unreachable for "${videoObj.showName}" (check S3 bucket public read policy) — skipping...`);
+        } else {
+          showErrorToast(`Unable to play "${videoObj.showName}" — tuning next show...`);
+        }
+
         videoObj.unplayable = true;
-        showErrorToast(`Unable to play "${videoObj.showName}" — tuning next show...`);
         advanceToNextVideoInChannel();
       });
     }
@@ -950,6 +1037,9 @@
     }
 
     function getActiveCurrentTime() {
+      if (AppState.fbMode) {
+        return AppState.fbBaseOffset + (Date.now() - AppState.fbStartTime) / 1000;
+      }
       if (AppState.plyrInstance && typeof AppState.plyrInstance.currentTime === 'number') {
         return AppState.plyrInstance.currentTime || 0;
       }
