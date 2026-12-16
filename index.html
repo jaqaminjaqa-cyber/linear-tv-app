@@ -83,13 +83,18 @@
     /* Allow direct tap on underlying player if mobile browser requires manual play tap */
     body.mobile-tap-to-play #player-stage,
     body.mobile-tap-to-play #player-mount,
+    body.mobile-tap-to-play #player-mount .plyr,
+    body.mobile-tap-to-play #player-mount .plyr__video-wrapper,
+    body.mobile-tap-to-play #player-mount .plyr__video-embed,
     body.mobile-tap-to-play #player-mount iframe,
     body.mobile-tap-to-play #player-mount video {
       pointer-events: auto !important;
+      z-index: 15 !important;
     }
 
     body.mobile-tap-to-play #gesture-layer {
       pointer-events: none !important;
+      display: none !important;
     }
 
     /* Hide Plyr's built-in controls since we have our broadcast HUD */
@@ -276,7 +281,17 @@
     </div>
 
     <!-- Subtle Touch/Mouse Controls (Auto-fades with HUD after 10s) -->
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <button id="btn-ch-down" class="interactive-btn sm:hidden p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Previous Channel" aria-label="Previous Channel">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+        </svg>
+      </button>
+      <button id="btn-ch-up" class="interactive-btn sm:hidden p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Next Channel" aria-label="Next Channel">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+        </svg>
+      </button>
       <button id="btn-vol-down" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Volume Down (Left Arrow)" aria-label="Volume Down">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M11 5L6 9H2v6h4l5 4V5z"/>
@@ -428,6 +443,8 @@
       volumeOsd: document.getElementById('volume-osd'),
       volumePercent: document.getElementById('volume-percent'),
       volumeBarFill: document.getElementById('volume-bar-fill'),
+      btnChDown: document.getElementById('btn-ch-down'),
+      btnChUp: document.getElementById('btn-ch-up'),
       btnVolDown: document.getElementById('btn-vol-down'),
       btnVolUp: document.getElementById('btn-vol-up'),
       btnGuide: document.getElementById('btn-guide'),
@@ -866,10 +883,17 @@
 
     function loadAndPlayVideo(videoObj, startAtSeconds = 0) {
       destroyActivePlayer();
-      document.body.classList.remove('mobile-tap-to-play');
-      DOM.unmutePill.textContent = 'Muted — Tap or Press → to Unmute';
       AppState.pendingSeekTime = startAtSeconds > 0 ? startAtSeconds : 0;
       const startMuted = AppState.isMobileTouch;
+
+      // On mobile/touch devices, allow direct taps on the video/iframe until playback starts
+      if (AppState.isMobileTouch) {
+        document.body.classList.add('mobile-tap-to-play');
+        DOM.unmutePill.textContent = 'Tap Video to Start / Unmute';
+      } else {
+        document.body.classList.remove('mobile-tap-to-play');
+        DOM.unmutePill.textContent = 'Muted — Tap or Press → to Unmute';
+      }
 
       // Mediaset Play & Standalone Player IFrame Embed Handler
       if (videoObj.provider === 'iframe') {
@@ -1018,6 +1042,7 @@
 
       player.on('playing', () => {
         if (player !== AppState.plyrInstance) return;
+        // Playback has started—re-enable full-screen swipe gestures
         document.body.classList.remove('mobile-tap-to-play');
         DOM.unmutePill.textContent = 'Muted — Tap or Press → to Unmute';
         if (AppState.autoplayCheckTimeout) {
@@ -1519,6 +1544,20 @@
       unlockAudioAndResume();
       showHudForTenSeconds();
     });
+
+    if (DOM.btnChDown) {
+      DOM.btnChDown.addEventListener('click', (e) => {
+        e.stopPropagation();
+        channelDown();
+      });
+    }
+
+    if (DOM.btnChUp) {
+      DOM.btnChUp.addEventListener('click', (e) => {
+        e.stopPropagation();
+        channelUp();
+      });
+    }
 
     DOM.btnVolDown.addEventListener('click', (e) => {
       e.stopPropagation();
