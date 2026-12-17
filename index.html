@@ -39,7 +39,13 @@
     }
 
     body.hide-cursor {
-      cursor: none;
+      cursor: none !important;
+    }
+
+    /* Keep cursor permanently hidden on TV/desktop pointer-free experience */
+    body.tv-cursor-hidden,
+    body.tv-cursor-hidden * {
+      cursor: none !important;
     }
 
     /* Fullscreen Universal Player Stage */
@@ -278,19 +284,19 @@
           LOADING
         </h2>
       </div>
-    </div>
-
-    <!-- Subtle Touch/Mouse Controls (Auto-fades with HUD after 10s) -->
+    /* Subtle Touch/Mouse Controls (Auto-fades with HUD after 10s) */
     <div class="flex items-center gap-1.5 sm:gap-2">
-      <button id="btn-ch-down" class="interactive-btn sm:hidden p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Previous Channel" aria-label="Previous Channel">
+      <button id="btn-ch-down" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95 flex items-center gap-1" title="Previous Channel (Down Arrow)" aria-label="Previous Channel">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
         </svg>
+        <span class="hidden md:inline text-xs font-bold uppercase tracking-wider">CH</span>
       </button>
-      <button id="btn-ch-up" class="interactive-btn sm:hidden p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Next Channel" aria-label="Next Channel">
+      <button id="btn-ch-up" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95 flex items-center gap-1" title="Next Channel (Up Arrow)" aria-label="Next Channel">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/>
         </svg>
+        <span class="hidden md:inline text-xs font-bold uppercase tracking-wider">CH</span>
       </button>
       <button id="btn-vol-down" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Volume Down (Left Arrow)" aria-label="Volume Down">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -304,6 +310,14 @@
       </button>
       <button id="btn-guide" class="interactive-btn px-3.5 py-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 text-xs sm:text-sm font-semibold tracking-wider uppercase backdrop-blur-md transition active:scale-95" title="Channel Guide (G)" aria-label="Channel Guide">
         Channels
+      </button>
+      <button id="btn-fullscreen" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Fullscreen (F / 0 / Double-Enter)" aria-label="Toggle Fullscreen">
+        <svg id="fullscreen-icon-enter" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5"/>
+        </svg>
+        <svg id="fullscreen-icon-exit" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 9L4 4m0 0v4m0-4h4m7 5l5-5m0 0v4m0-4h-4M9 15l-5 5m0 0v-4m0 4h4m7-5l5 5m0 0v-4m0 4h-4"/>
+        </svg>
       </button>
       <button id="btn-refresh" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Sync Google Sheet" aria-label="Sync Google Sheet">
         <svg id="refresh-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -360,7 +374,7 @@
 
       <!-- Subtle Device Control Hint -->
       <div class="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-400">
-        <span class="hidden sm:inline">▲▼ Change Channel &nbsp;•&nbsp; ◄► Volume &nbsp;•&nbsp; G Guide</span>
+        <span class="hidden sm:inline">▲▼ Change Channel &nbsp;•&nbsp; ◄► Volume &nbsp;•&nbsp; F / 2× Enter Fullscreen &nbsp;•&nbsp; G Guide</span>
         <span class="sm:hidden">Swipe Left/Right: Change Channel &nbsp;•&nbsp; Tap: Show Info</span>
         <span id="hud-channel-count" class="text-neutral-500"></span>
       </div>
@@ -413,6 +427,7 @@
       staticAnimId: null,
       staticHideTimeout: null,
       autoplayCheckTimeout: null,
+      lastEnterTime: 0,
       audioCtx: null
     };
 
@@ -448,6 +463,9 @@
       btnVolDown: document.getElementById('btn-vol-down'),
       btnVolUp: document.getElementById('btn-vol-up'),
       btnGuide: document.getElementById('btn-guide'),
+      btnFullscreen: document.getElementById('btn-fullscreen'),
+      fullscreenIconEnter: document.getElementById('fullscreen-icon-enter'),
+      fullscreenIconExit: document.getElementById('fullscreen-icon-exit'),
       btnRefresh: document.getElementById('btn-refresh'),
       refreshIcon: document.getElementById('refresh-icon'),
       guideModal: document.getElementById('guide-modal'),
@@ -1133,14 +1151,68 @@
 
     /**
      * ============================================================================
-     * 4. SIMULATED LIVE BROADCAST TIMELINE ENGINE
+     * 4. SIMULATED LIVE BROADCAST TIMELINE & SEASONAL FILTERING ENGINE
      * ============================================================================
      */
 
+    function getEasterDate(year) {
+      // Anonymous Gregorian Computus algorithm
+      const a = year % 19;
+      const b = Math.floor(year / 100);
+      const c = year % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31); // 3 = March, 4 = April
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(year, month - 1, day);
+    }
+
+    function isVideoInSeason(videoObj) {
+      const text = `${videoObj.channelLabel || ''} ${videoObj.showName || ''} ${videoObj.showInfo || ''}`.toLowerCase();
+      const now = new Date();
+      const month = now.getMonth() + 1; // 1 = Jan ... 12 = Dec
+
+      const hasSummer = /\bsummer\b/.test(text);
+      const hasWinter = /\bwinter\b/.test(text);
+      const hasChristmas = /\b(christmas|xmas|holidays)\b/.test(text);
+      const hasEaster = /\beaster\b/.test(text);
+
+      // No seasonal keywords -> eligible year-round
+      if (!hasSummer && !hasWinter && !hasChristmas && !hasEaster) {
+        return true;
+      }
+
+      // Check each seasonal rule (allowed if ANY matching keyword is currently in season)
+      if (hasSummer && month >= 5 && month <= 9) return true;
+      if (hasWinter && (month >= 10 || month <= 4)) return true;
+      if (hasChristmas && month === 12) return true;
+
+      if (hasEaster) {
+        const easterSunday = getEasterDate(now.getFullYear());
+        const start = new Date(easterSunday);
+        start.setDate(easterSunday.getDate() - 7); // Palm Sunday
+        const end = new Date(easterSunday);
+        end.setDate(easterSunday.getDate() + 2);   // Easter Tuesday
+        if (now >= start && now <= end) return true;
+      }
+
+      return false;
+    }
+
     function chooseRandomVideoForChannel(channelName) {
       const allVideos = AppState.channelPools[channelName] || [];
+      const seasonalVideos = allVideos.filter((v) => !v.unplayable && isVideoInSeason(v));
       const playableVideos = allVideos.filter((v) => !v.unplayable);
-      const pool = playableVideos.length > 0 ? playableVideos : allVideos;
+      const pool = seasonalVideos.length > 0
+        ? seasonalVideos
+        : (playableVideos.length > 0 ? playableVideos : allVideos);
 
       if (pool.length === 0) return null;
       if (pool.length === 1) return pool[0];
@@ -1415,35 +1487,34 @@
       DOM.guideModal.classList.remove('flex');
     }
 
-    async function resyncGoogleSheet() {
-      DOM.refreshIcon.classList.add('animate-spin');
-      try {
-        const currentName = AppState.channels[AppState.currentChannelIndex];
-        await fetchAndParseSheet();
-        const foundIdx = AppState.channels.indexOf(currentName);
-        if (foundIdx !== -1) {
-          AppState.currentChannelIndex = foundIdx;
-        } else {
-          tuneToChannel(0);
-        }
-        updateHudContent(
-          AppState.currentChannelIndex,
-          AppState.channels[AppState.currentChannelIndex],
-          AppState.channelRuntime[AppState.channels[AppState.currentChannelIndex]]?.currentVideo
-        );
-        showHudForTenSeconds();
-      } catch (err) {
-        console.error('Sheet resync failed:', err);
-      } finally {
-        setTimeout(() => DOM.refreshIcon.classList.remove('animate-spin'), 500);
+    function updateFullscreenIcons() {
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (DOM.fullscreenIconEnter && DOM.fullscreenIconExit) {
+        DOM.fullscreenIconEnter.classList.toggle('hidden', isFs);
+        DOM.fullscreenIconExit.classList.toggle('hidden', !isFs);
       }
     }
 
-    /**
-     * ============================================================================
-     * 7. CROSS-DEVICE INPUTS (DESKTOP, SMART TV REMOTE & MOBILE TOUCH SWIPES)
-     * ============================================================================
-     */
+    function toggleFullscreen() {
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (!isFs) {
+        const el = document.documentElement;
+        if (el.requestFullscreen) {
+          el.requestFullscreen().catch(() => {});
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
+      } else {
+        if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+    }
+
+    document.addEventListener('fullscreenchange', updateFullscreenIcons);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenIcons);
 
     window.addEventListener('keydown', (e) => {
       if (!AppState.isStarted) {
@@ -1462,6 +1533,29 @@
       }
 
       unlockAudioAndResume();
+
+      // Support Samsung Tizen / Smart TV hardware rocker keyCodes alongside standard arrow keys
+      const keyCode = e.keyCode || e.which;
+      if (keyCode === 427) {
+        e.preventDefault();
+        channelUp();
+        return;
+      }
+      if (keyCode === 428) {
+        e.preventDefault();
+        channelDown();
+        return;
+      }
+      if (keyCode === 447) {
+        e.preventDefault();
+        adjustVolume(10);
+        return;
+      }
+      if (keyCode === 448) {
+        e.preventDefault();
+        adjustVolume(-10);
+        return;
+      }
 
       switch (e.key) {
         case 'ArrowUp':
@@ -1491,6 +1585,22 @@
         case 'i':
         case 'I':
           e.preventDefault();
+          if (e.key === 'Enter') {
+            const now = Date.now();
+            if (now - AppState.lastEnterTime < 450) {
+              toggleFullscreen();
+              AppState.lastEnterTime = 0;
+            } else {
+              AppState.lastEnterTime = now;
+            }
+          }
+          showHudForTenSeconds();
+          break;
+        case 'f':
+        case 'F':
+        case '0':
+          e.preventDefault();
+          toggleFullscreen();
           showHudForTenSeconds();
           break;
         case 'g':
@@ -1576,6 +1686,14 @@
       openChannelGuide();
     });
 
+    if (DOM.btnFullscreen) {
+      DOM.btnFullscreen.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFullscreen();
+        showHudForTenSeconds();
+      });
+    }
+
     DOM.btnCloseGuide.addEventListener('click', closeChannelGuide);
 
     DOM.btnRefresh.addEventListener('click', (e) => {
@@ -1587,6 +1705,7 @@
       document.body.classList.remove('hide-cursor');
       if (AppState.cursorTimeout) clearTimeout(AppState.cursorTimeout);
       if (AppState.isStarted) {
+        showHudForTenSeconds();
         AppState.cursorTimeout = setTimeout(() => {
           document.body.classList.add('hide-cursor');
         }, 3500);
@@ -1602,6 +1721,11 @@
     function startBroadcast() {
       if (AppState.isStarted || AppState.channels.length === 0) return;
       AppState.isStarted = true;
+
+      // Hide cursor on TV/desktop version for clean arrow-key navigation
+      if (!AppState.isMobileTouch) {
+        document.body.classList.add('tv-cursor-hidden');
+      }
 
       unlockAudioAndResume();
       DOM.startupScreen.classList.add('hidden-splash');
