@@ -1635,6 +1635,7 @@
 
     // Listen in capture phase so TizenBrowser / embedded iframes don't swallow remote presses
     window.addEventListener('keydown', handleRemoteKey, true);
+    document.addEventListener('keydown', handleRemoteKey, true);
 
     // Keep focus on main window on Smart TVs so remote arrows stay locked to the app
     window.addEventListener('blur', () => {
@@ -1679,6 +1680,15 @@
         unlockAudioAndResume();
         showHudForTenSeconds();
       }
+    });
+
+    // Samsung One Remote in Pointer Mode sends mouse clicks/dblclick when pressing Select
+    DOM.gestureLayer.addEventListener('dblclick', (e) => {
+      if (!AppState.isStarted) return;
+      e.preventDefault();
+      unlockAudioAndResume();
+      toggleFullscreen();
+      showHudForTenSeconds();
     });
 
     DOM.unmutePill.addEventListener('click', (e) => {
