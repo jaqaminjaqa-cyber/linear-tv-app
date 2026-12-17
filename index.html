@@ -274,7 +274,7 @@
 
   <!-- 5. TOP-LEFT CHANNEL BADGE & UTILITY CONTROLS -->
   <header id="hud-top" class="tv-hud-top fixed top-0 left-0 right-0 z-30 p-4 sm:p-8 md:p-10 flex items-start justify-between gap-4">
-    <div class="flex items-center gap-3 sm:gap-4 bg-black/75 backdrop-blur-md border border-white/15 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-2xl shadow-2xl">
+    <div class="flex items-center gap-3 sm:gap-4 bg-black/80 border border-white/15 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-2xl shadow-2xl">
       <div class="flex flex-col">
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
@@ -288,32 +288,32 @@
 
     <!-- Subtle Touch/Mouse Controls (Auto-fades with HUD after 10s) -->
     <div class="flex items-center gap-1.5 sm:gap-2">
-      <button id="btn-ch-down" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95 flex items-center gap-1" title="Previous Channel (Down Arrow)" aria-label="Previous Channel">
+      <button id="btn-ch-down" class="interactive-btn p-3 rounded-xl bg-black/75 hover:bg-black/95 border border-white/15 text-white/90 transition active:scale-95 flex items-center gap-1" title="Previous Channel (Down Arrow)" aria-label="Previous Channel">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
         </svg>
         <span class="hidden md:inline text-xs font-bold uppercase tracking-wider">CH</span>
       </button>
-      <button id="btn-ch-up" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95 flex items-center gap-1" title="Next Channel (Up Arrow)" aria-label="Next Channel">
+      <button id="btn-ch-up" class="interactive-btn p-3 rounded-xl bg-black/75 hover:bg-black/95 border border-white/15 text-white/90 transition active:scale-95 flex items-center gap-1" title="Next Channel (Up Arrow)" aria-label="Next Channel">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/>
         </svg>
         <span class="hidden md:inline text-xs font-bold uppercase tracking-wider">CH</span>
       </button>
-      <button id="btn-vol-down" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Volume Down (Left Arrow)" aria-label="Volume Down">
+      <button id="btn-vol-down" class="interactive-btn p-3 rounded-xl bg-black/75 hover:bg-black/95 border border-white/15 text-white/90 transition active:scale-95" title="Volume Down (Left Arrow)" aria-label="Volume Down">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072M11 5L6 9H2v6h4l5 4V5z"/>
         </svg>
       </button>
-      <button id="btn-vol-up" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Volume Up (Right Arrow)" aria-label="Volume Up">
+      <button id="btn-vol-up" class="interactive-btn p-3 rounded-xl bg-black/75 hover:bg-black/95 border border-white/15 text-white/90 transition active:scale-95" title="Volume Up (Right Arrow)" aria-label="Volume Up">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/>
         </svg>
       </button>
-      <button id="btn-guide" class="interactive-btn px-3.5 py-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 text-xs sm:text-sm font-semibold tracking-wider uppercase backdrop-blur-md transition active:scale-95" title="Channel Guide (G)" aria-label="Channel Guide">
+      <button id="btn-guide" class="interactive-btn px-3.5 py-3 rounded-xl bg-black/75 hover:bg-black/95 border border-white/15 text-white/90 text-xs sm:text-sm font-semibold tracking-wider uppercase transition active:scale-95" title="Channel Guide (G)" aria-label="Channel Guide">
         Channels
       </button>
-      <button id="btn-fullscreen" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Fullscreen (F / 0 / Double-Enter)" aria-label="Toggle Fullscreen">
+      <button id="btn-fullscreen" class="interactive-btn p-3 rounded-xl bg-black/75 hover:bg-black/95 border border-white/15 text-white/90 transition active:scale-95" title="Fullscreen (F / 0 / Double-Enter)" aria-label="Toggle Fullscreen">
         <svg id="fullscreen-icon-enter" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5v-4m0 4h-4m4 0l-5-5"/>
         </svg>
@@ -321,7 +321,7 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 9L4 4m0 0v4m0-4h4m7 5l5-5m0 0v4m0-4h-4M9 15l-5 5m0 0v-4m0 4h4m7-5l5 5m0 0v-4m0 4h-4"/>
         </svg>
       </button>
-      <button id="btn-refresh" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95" title="Sync Google Sheet" aria-label="Sync Google Sheet">
+      <button id="btn-refresh" class="interactive-btn p-3 rounded-xl bg-black/75 hover:bg-black/95 border border-white/15 text-white/90 transition active:scale-95" title="Sync Google Sheet" aria-label="Sync Google Sheet">
         <svg id="refresh-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
         </svg>
@@ -331,7 +331,7 @@
 
   <!-- 6. VOLUME OSD INDICATOR -->
   <div id="volume-osd" class="fixed top-28 sm:top-36 right-5 sm:right-10 z-35 opacity-0 pointer-events-none transition-opacity duration-300">
-    <div class="bg-black/85 backdrop-blur-md border border-white/20 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center gap-3.5 min-w-[195px]">
+    <div class="bg-black/85 border border-white/20 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center gap-3.5 min-w-[195px]">
       <svg class="w-6 h-6 text-sky-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M11 5L6 9H2v6h4l5 4V5z"/>
       </svg>
@@ -349,7 +349,7 @@
 
   <!-- 7. LOWER THIRD OVERLAY (Auto-fades after 10 seconds) -->
   <footer id="hud-lower-third" class="tv-hud fixed bottom-0 left-0 right-0 z-30 p-4 sm:p-8 md:p-10">
-    <div class="max-w-5xl mx-auto bg-gradient-to-r from-black/90 via-black/85 to-black/75 backdrop-blur-xl border border-white/15 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
+    <div class="max-w-5xl mx-auto bg-gradient-to-r from-black/90 via-black/85 to-black/75 border border-white/15 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
       
       <!-- Progress Line & Moving Dot -->
       <div class="mb-4 sm:mb-5">
@@ -1519,7 +1519,7 @@
     document.addEventListener('fullscreenchange', updateFullscreenIcons);
     document.addEventListener('webkitfullscreenchange', updateFullscreenIcons);
 
-    window.addEventListener('keydown', (e) => {
+    function handleRemoteKey(e) {
       if (!AppState.isStarted) {
         if (AppState.channels.length > 0) {
           startBroadcast();
@@ -1527,8 +1527,10 @@
         return;
       }
 
+      const keyCode = e.keyCode || e.which;
+
       if (!DOM.guideModal.classList.contains('hidden')) {
-        if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'g' || e.key === 'G') {
+        if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'g' || e.key === 'G' || keyCode === 10009 || keyCode === 27) {
           e.preventDefault();
           closeChannelGuide();
         }
@@ -1537,26 +1539,43 @@
 
       unlockAudioAndResume();
 
-      // Support Samsung Tizen / Smart TV hardware rocker keyCodes alongside standard arrow keys
-      const keyCode = e.keyCode || e.which;
-      if (keyCode === 427) {
+      // Samsung TizenBrowser 6.1 hardware & One Remote keyCodes
+      if (keyCode === 427 || keyCode === 38) { // CH Up / D-pad Up
         e.preventDefault();
         channelUp();
         return;
       }
-      if (keyCode === 428) {
+      if (keyCode === 428 || keyCode === 40) { // CH Down / D-pad Down
         e.preventDefault();
         channelDown();
         return;
       }
-      if (keyCode === 447) {
+      if (keyCode === 447 || keyCode === 39) { // VOL Up / D-pad Right
         e.preventDefault();
         adjustVolume(10);
         return;
       }
-      if (keyCode === 448) {
+      if (keyCode === 448 || keyCode === 37) { // VOL Down / D-pad Left
         e.preventDefault();
         adjustVolume(-10);
+        return;
+      }
+      if (keyCode === 10252) { // Samsung One Remote Play/Pause button -> Toggle Fullscreen
+        e.preventDefault();
+        toggleFullscreen();
+        showHudForTenSeconds();
+        return;
+      }
+      if (keyCode === 13) { // Select / Enter
+        e.preventDefault();
+        const now = Date.now();
+        if (now - AppState.lastEnterTime < 450) {
+          toggleFullscreen();
+          AppState.lastEnterTime = 0;
+        } else {
+          AppState.lastEnterTime = now;
+        }
+        showHudForTenSeconds();
         return;
       }
 
@@ -1611,6 +1630,16 @@
           e.preventDefault();
           openChannelGuide();
           break;
+      }
+    }
+
+    // Listen in capture phase so TizenBrowser / embedded iframes don't swallow remote presses
+    window.addEventListener('keydown', handleRemoteKey, true);
+
+    // Keep focus on main window on Smart TVs so remote arrows stay locked to the app
+    window.addEventListener('blur', () => {
+      if (AppState.isSmartTv && AppState.isStarted) {
+        setTimeout(() => window.focus(), 100);
       }
     });
 
