@@ -267,6 +267,14 @@
   <!-- 4. GESTURE & TAP LAYER -->
   <div id="gesture-layer"></div>
 
+  <!-- TV POINTER-FRIENDLY EDGE CLICK ZONES (Invisible until hovered) -->
+  <button id="zone-ch-prev" type="button" aria-label="Previous Channel" class="fixed left-0 top-24 bottom-28 w-[12vw] z-25 opacity-0 hover:opacity-100 transition-opacity duration-200 flex items-center justify-start pl-4 bg-gradient-to-r from-black/45 to-transparent text-white/90 focus:outline-none">
+    <span class="px-3 py-5 rounded-2xl bg-black/70 border border-white/20 font-broadcast text-lg font-bold tracking-wider uppercase">◄ CH</span>
+  </button>
+  <button id="zone-ch-next" type="button" aria-label="Next Channel" class="fixed right-0 top-24 bottom-28 w-[12vw] z-25 opacity-0 hover:opacity-100 transition-opacity duration-200 flex items-center justify-end pr-4 bg-gradient-to-l from-black/45 to-transparent text-white/90 focus:outline-none">
+    <span class="px-3 py-5 rounded-2xl bg-black/70 border border-white/20 font-broadcast text-lg font-bold tracking-wider uppercase">CH ►</span>
+  </button>
+
   <!-- MUTED AUTOPLAY BADGE -->
   <button id="unmute-pill" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-35 px-5 py-2.5 rounded-full bg-red-600/95 hover:bg-red-500 text-white font-bold text-xs sm:text-sm tracking-wider uppercase shadow-2xl border border-white/25 animate-bounce cursor-pointer">
     Muted — Tap or Press → to Unmute
@@ -1637,6 +1645,44 @@
     window.addEventListener('keydown', handleRemoteKey, true);
     document.addEventListener('keydown', handleRemoteKey, true);
 
+    // Samsung TizenBrowser physical CH rocker triggers Scroll Mode (emits 'wheel' events)
+    let lastWheelChannelTime = 0;
+    let lastWheelVolumeTime = 0;
+
+    function handleRemoteWheel(e) {
+      if (!AppState.isStarted) return;
+      if (!DOM.guideModal.classList.contains('hidden')) return;
+
+      const now = Date.now();
+      const absX = Math.abs(e.deltaX || 0);
+      const absY = Math.abs(e.deltaY || 0);
+
+      if (absY >= absX && absY > 10) {
+        if (now - lastWheelChannelTime > 500) {
+          lastWheelChannelTime = now;
+          unlockAudioAndResume();
+          if (e.deltaY < 0) {
+            channelUp();
+          } else {
+            channelDown();
+          }
+        }
+      } else if (absX > absY && absX > 10) {
+        if (now - lastWheelVolumeTime > 200) {
+          lastWheelVolumeTime = now;
+          unlockAudioAndResume();
+          if (e.deltaX > 0) {
+            adjustVolume(10);
+          } else {
+            adjustVolume(-10);
+          }
+        }
+      }
+    }
+
+    window.addEventListener('wheel', handleRemoteWheel, { passive: true, capture: true });
+    document.addEventListener('wheel', handleRemoteWheel, { passive: true, capture: true });
+
     // Keep focus on main window on Smart TVs so remote arrows stay locked to the app
     window.addEventListener('blur', () => {
       if (AppState.isSmartTv && AppState.isStarted) {
@@ -1707,6 +1753,23 @@
     if (DOM.btnChUp) {
       DOM.btnChUp.addEventListener('click', (e) => {
         e.stopPropagation();
+        channelUp();
+      });
+    }
+
+    const zonePrev = document.getElementById('zone-ch-prev');
+    const zoneNext = document.getElementById('zone-ch-next');
+    if (zonePrev) {
+      zonePrev.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        channelDown();
+      });
+    }
+    if (zoneNext) {
+      zoneNext.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
         channelUp();
       });
     }
