@@ -1759,10 +1759,98 @@
 
     DOM.btnCloseGuide.addEventListener('click', closeChannelGuide);
 
-    DOM.btnRefresh.addEventListener('click', (e) => {
-      e.stopPropagation();
-      resyncGoogleSheet();
-    });
+    async function resyncGoogleSheet(silent = false) {
+      if (DOM.refreshIcon) DOM.refreshIcon.classList.add('animate-spin');
+      try {
+        await fetchAndParseSheet();
+        if (!silent) {
+          showErrorToast(`Synced ${AppState.channels.length} channels from Google Sheet`);
+        }
+      } catch (err) {
+        if (!silent) {
+          showErrorToast(`Sync failed: ${err.message}`);
+        }
+      } finally {
+        if (DOM.refreshIcon) {
+          setTimeout(() => DOM.refreshIcon.classList.remove('animate-spin'), 400);
+        }
+      }
+    }
+
+    // Wire up all top-right HUD buttons & TV edge click zones
+    if (DOM.btnChDown) {
+      DOM.btnChDown.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        channelDown();
+      });
+    }
+    if (DOM.btnChUp) {
+      DOM.btnChUp.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        channelUp();
+      });
+    }
+    if (DOM.btnVolDown) {
+      DOM.btnVolDown.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        adjustVolume(-10);
+      });
+    }
+    if (DOM.btnVolUp) {
+      DOM.btnVolUp.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        adjustVolume(10);
+      });
+    }
+    if (DOM.btnGuide) {
+      DOM.btnGuide.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        openChannelGuide();
+      });
+    }
+    if (DOM.btnFullscreen) {
+      DOM.btnFullscreen.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleFullscreen();
+        showHudForTenSeconds();
+      });
+    }
+    if (DOM.btnRefresh) {
+      DOM.btnRefresh.addEventListener('click', (e) => {
+        e.stopPropagation();
+        resyncGoogleSheet(false);
+        showHudForTenSeconds();
+      });
+    }
+
+    const zonePrev = document.getElementById('zone-ch-prev');
+    const zoneNext = document.getElementById('zone-ch-next');
+    if (zonePrev) {
+      zonePrev.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        channelDown();
+      });
+    }
+    if (zoneNext) {
+      zoneNext.addEventListener('click', (e) => {
+        e.stopPropagation();
+        unlockAudioAndResume();
+        channelUp();
+      });
+    }
+
+    // Automatically re-check the Google Sheet CSV every 15 minutes
+    setInterval(() => {
+      if (AppState.isStarted) {
+        resyncGoogleSheet(true);
+      }
+    }, 15 * 60 * 1000);
 
     window.addEventListener('mousemove', () => {
       document.body.classList.remove('hide-cursor');
