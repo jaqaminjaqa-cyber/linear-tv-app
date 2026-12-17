@@ -267,6 +267,11 @@
   <!-- 4. GESTURE & TAP LAYER -->
   <div id="gesture-layer"></div>
 
+  <!-- INVISIBLE NATIVE SCROLL TRAP (Guarantees scroll events in Safari & Samsung TizenBrowser Scroll Mode) -->
+  <div id="tv-scroll-trap" aria-hidden="true" style="position:fixed;inset:0;z-index:11;overflow-y:scroll;overflow-x:hidden;-webkit-overflow-scrolling:auto;opacity:0;scrollbar-width:none;">
+    <div style="width:1px;height:3000px;"></div>
+  </div>
+
   <!-- TV POINTER-FRIENDLY EDGE CLICK ZONES (Invisible until hovered) -->
   <button id="zone-ch-prev" type="button" aria-label="Previous Channel" class="fixed left-0 top-24 bottom-28 w-[12vw] z-25 opacity-0 hover:opacity-100 transition-opacity duration-200 flex items-center justify-start pl-4 bg-gradient-to-r from-black/45 to-transparent text-white/90 focus:outline-none">
     <span class="px-3 py-5 rounded-2xl bg-black/70 border border-white/20 font-broadcast text-lg font-bold tracking-wider uppercase">◄ CH</span>
@@ -1657,7 +1662,7 @@
       const absX = Math.abs(e.deltaX || 0);
       const absY = Math.abs(e.deltaY || 0);
 
-      if (absY >= absX && absY > 10) {
+      if (absY >= absX && absY > 2) {
         if (now - lastWheelChannelTime > 500) {
           lastWheelChannelTime = now;
           unlockAudioAndResume();
@@ -1667,7 +1672,7 @@
             channelDown();
           }
         }
-      } else if (absX > absY && absX > 10) {
+      } else if (absX > absY && absX > 2) {
         if (now - lastWheelVolumeTime > 200) {
           lastWheelVolumeTime = now;
           unlockAudioAndResume();
@@ -1683,117 +1688,52 @@
     window.addEventListener('wheel', handleRemoteWheel, { passive: true, capture: true });
     document.addEventListener('wheel', handleRemoteWheel, { passive: true, capture: true });
 
-    // Keep focus on main window on Smart TVs so remote arrows stay locked to the app
-    window.addEventListener('blur', () => {
-      if (AppState.isSmartTv && AppState.isStarted) {
-        setTimeout(() => window.focus(), 100);
-      }
-    });
+    // Native scroll trap fallback for Safari & Samsung TizenBrowser blue Scroll Mode circle
+    const scrollTrap = document.getElementById('tv-scroll-trap');
+    const SCROLL_CENTER = 1000;
+    let isResettingScrollTrap = false;
 
-    // Touch Swipe Gestures for Mobile Phones & Tablets
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let touchStartTime = 0;
+    function resetScrollTrap() {
+      if (!scrollTrap) return;
+      isResettingScrollTrap = true;
+      scrollTrap.scrollTop = SCROLL_CENTER;
+      setTimeout(() => {
+        isResettingScrollTrap = false;
+      }, 60);
+    }
 
-    DOM.gestureLayer.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) return;
-      touchStartX = e.touches[0].clientX;
-      touchStartY = e.touches[0].clientY;
-      touchStartTime = Date.now();
-    }, { passive: true });
+    if (scrollTrap) {
+      scrollTrap.addEventListener('scroll', () => {
+        if (!AppState.isStarted || isResettingScrollTrap) return;
+        if (!DOM.guideModal.classList.contains('hidden')) return;
 
-    DOM.gestureLayer.addEventListener('touchend', (e) => {
-      if (!AppState.isStarted || e.changedTouches.length !== 1) return;
+        const delta = scrollTrap.scrollTop - SCROLL_CENTER;
+        if (Math.abs(delta) < 4) return;
 
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      const dy = e.changedTouches[0].clientY - touchStartY;
-      const elapsed = Date.now() - touchStartTime;
-
-      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2 && elapsed < 800) {
-        if (dx < 0) {
-          channelUp();
-        } else {
-          channelDown();
+        const now = Date.now();
+        if (now - lastWheelChannelTime > 500) {
+          lastWheelChannelTime = now;
+          unlockAudioAndResume();
+          if (delta < 0) {
+            channelUp();
+          } else {
+            channelDown();
+          }
         }
-      } else if (Math.abs(dx) < 15 && Math.abs(dy) < 15) {
-        unlockAudioAndResume();
-        showHudForTenSeconds();
-      }
-    }, { passive: true });
+        resetScrollTrap();
+      }, { passive: true });
 
-    DOM.gestureLayer.addEventListener('click', () => {
-      if (AppState.isStarted) {
-        unlockAudioAndResume();
-        showHudForTenSeconds();
-      }
-    });
-
-    // Samsung One Remote in Pointer Mode sends mouse clicks/dblclick when pressing Select
-    DOM.gestureLayer.addEventListener('dblclick', (e) => {
-      if (!AppState.isStarted) return;
-      e.preventDefault();
-      unlockAudioAndResume();
-      toggleFullscreen();
-      showHudForTenSeconds();
-    });
-
-    DOM.unmutePill.addEventListener('click', (e) => {
-      e.stopPropagation();
-      unlockAudioAndResume();
-      showHudForTenSeconds();
-    });
-
-    if (DOM.btnChDown) {
-      DOM.btnChDown.addEventListener('click', (e) => {
-        e.stopPropagation();
-        channelDown();
+      // Forward taps/clicks/swipes on the scroll trap directly to the HUD/fullscreen handlers
+      scrollTrap.addEventListener('click', () => {
+        if (AppState.isStarted) {
+          unlockAudioAndResume();
+          showHudForTenSeconds();
+        }
       });
-    }
-
-    if (DOM.btnChUp) {
-      DOM.btnChUp.addEventListener('click', (e) => {
-        e.stopPropagation();
-        channelUp();
-      });
-    }
-
-    const zonePrev = document.getElementById('zone-ch-prev');
-    const zoneNext = document.getElementById('zone-ch-next');
-    if (zonePrev) {
-      zonePrev.addEventListener('click', (e) => {
-        e.stopPropagation();
+      scrollTrap.addEventListener('dblclick', (e) => {
+        if (!AppState.isStarted) return;
+        e.preventDefault();
         unlockAudioAndResume();
-        channelDown();
-      });
-    }
-    if (zoneNext) {
-      zoneNext.addEventListener('click', (e) => {
-        e.stopPropagation();
-        unlockAudioAndResume();
-        channelUp();
-      });
-    }
-
-    DOM.btnVolDown.addEventListener('click', (e) => {
-      e.stopPropagation();
-      adjustVolume(-10);
-      showHudForTenSeconds();
-    });
-
-    DOM.btnVolUp.addEventListener('click', (e) => {
-      e.stopPropagation();
-      adjustVolume(10);
-      showHudForTenSeconds();
-    });
-
-    DOM.btnGuide.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openChannelGuide();
-    });
-
-    if (DOM.btnFullscreen) {
-      DOM.btnFullscreen.addEventListener('click', (e) => {
-        e.stopPropagation();
         toggleFullscreen();
         showHudForTenSeconds();
       });
@@ -1826,6 +1766,11 @@
     function startBroadcast() {
       if (AppState.isStarted || AppState.channels.length === 0) return;
       AppState.isStarted = true;
+
+      // Initialize invisible scroll trap at center position
+      if (typeof resetScrollTrap === 'function') {
+        resetScrollTrap();
+      }
 
       // Hide cursor permanently only on Smart TVs (desktop keeps cursor on mouse move)
       if (AppState.isSmartTv) {
