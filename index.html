@@ -284,7 +284,9 @@
           LOADING
         </h2>
       </div>
-    /* Subtle Touch/Mouse Controls (Auto-fades with HUD after 10s) */
+    </div>
+
+    <!-- Subtle Touch/Mouse Controls (Auto-fades with HUD after 10s) -->
     <div class="flex items-center gap-1.5 sm:gap-2">
       <button id="btn-ch-down" class="interactive-btn p-3 rounded-xl bg-black/70 hover:bg-black/90 border border-white/15 text-white/90 backdrop-blur-md transition active:scale-95 flex items-center gap-1" title="Previous Channel (Down Arrow)" aria-label="Previous Channel">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -416,6 +418,7 @@
       volume: 80,
       isStarted: false,
       isMobileTouch: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0),
+      isSmartTv: /SMART-TV|SmartTV|Tizen|Web0S|webOS|HbbTV|NetCast|BRAVIA|AppleTV/i.test(navigator.userAgent || ''),
       userUnlockedAudio: false,
       plyrInstance: null,
       hlsInstance: null,
@@ -1722,8 +1725,8 @@
       if (AppState.isStarted || AppState.channels.length === 0) return;
       AppState.isStarted = true;
 
-      // Hide cursor on TV/desktop version for clean arrow-key navigation
-      if (!AppState.isMobileTouch) {
+      // Hide cursor permanently only on Smart TVs (desktop keeps cursor on mouse move)
+      if (AppState.isSmartTv) {
         document.body.classList.add('tv-cursor-hidden');
       }
 
