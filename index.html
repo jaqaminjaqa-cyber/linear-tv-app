@@ -997,6 +997,21 @@
           const hls = new Hls({ enableWorker: true });
           hls.loadSource(videoObj.rawUrl);
           hls.attachMedia(targetEl);
+          // Cap HLS adaptive streaming at 720p for smooth playback across all devices
+          hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+            if (!data || !Array.isArray(data.levels)) return;
+            let capIndex = -1;
+            data.levels.forEach((level, idx) => {
+              if (level.height && level.height <= 720) {
+                if (capIndex === -1 || level.height > data.levels[capIndex].height) {
+                  capIndex = idx;
+                }
+              }
+            });
+            if (capIndex >= 0) {
+              hls.autoLevelCapping = capIndex;
+            }
+          });
           AppState.hlsInstance = hls;
         } else {
           targetEl.src = videoObj.rawUrl;
@@ -1011,6 +1026,7 @@
         clickToPlay: false,
         keyboard: { focused: false, global: false },
         fullscreen: { enabled: false },
+        quality: { default: 720, options: [720, 480, 360] },
         youtube: {
           noCookie: false,
           rel: 0,
@@ -1018,6 +1034,7 @@
           iv_load_policy: 3,
           modestbranding: 1,
           playsinline: 1,
+          vq: 'hd720',
           mute: startMuted ? 1 : 0,
           start: Math.max(0, Math.floor(startAtSeconds))
         },
@@ -1027,7 +1044,8 @@
           title: false,
           transparent: false,
           muted: startMuted,
-          playsinline: true
+          playsinline: true,
+          quality: '720p'
         }
       });
 
