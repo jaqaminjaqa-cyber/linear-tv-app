@@ -28,7 +28,7 @@
       pointer-events: auto !important; z-index: 15 !important;
     }
 
-    #static-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20; pointer-events: none; opacity: 0; transition: opacity 0.16s ease-out; }
+    #static-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20; pointer-events: none; background: radial-gradient(circle, #2a2a2a 0%, #050505 100%); opacity: 0; transition: opacity 0.22s ease-out; }
     #static-canvas.active { opacity: 1; transition: opacity 0.04s ease-in; }
 
     .tv-hud, .tv-hud-top { opacity: 0; transition: opacity 0.5s ease, transform 0.5s ease; pointer-events: none; }
@@ -37,8 +37,8 @@
     .tv-hud.visible, .tv-hud-top.visible { opacity: 1; transform: translateY(0); }
     .tv-hud-top.visible .interactive-btn { pointer-events: auto; }
 
-    .progress-dot { box-shadow: 0 0 10px 2px #fff, 0 0 20px 5px rgba(56,189,248,0.8); transition: left 0.25s linear; }
-    .progress-fill { transition: width 0.25s linear; }
+    .progress-dot { transition: left 1s linear; }
+    .progress-fill { transition: width 1s linear; }
 
     #startup-screen { position: fixed; inset: 0; background: #000; z-index: 50; display: flex; align-items: center; justify-content: center; transition: opacity 0.6s ease, visibility 0.6s ease; }
     #startup-screen.hidden-splash { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -60,7 +60,7 @@
 
   <!-- VIDEO STAGE & STATIC -->
   <div id="player-stage"><div id="player-mount"></div></div>
-  <canvas id="static-canvas"></canvas>
+  <div id="static-canvas" aria-hidden="true"></div>
 
   <!-- NATIVE SCROLL TRAP (Safari & Samsung TizenBrowser Scroll Mode) -->
   <div id="tv-scroll-trap" aria-hidden="true" style="position:fixed;inset:0;z-index:11;overflow-y:scroll;overflow-x:hidden;opacity:0;scrollbar-width:none;">
@@ -264,20 +264,11 @@
       return sel;
     }
 
-    const staticCanvas = $('static-canvas'), sCtx = staticCanvas.getContext('2d', { alpha: false });
-    function triggerStatic(ms = 550) {
-      staticCanvas.width = 320; staticCanvas.height = 180;
+    const staticCanvas = $('static-canvas');
+    function triggerStatic(ms = 350) {
       staticCanvas.classList.add('active');
-      const loop = () => {
-        const img = sCtx.createImageData(320, 180), buf = new Uint32Array(img.data.buffer);
-        for (let i = 0; i < buf.length; i++) { const l = (Math.random() * 255) | 0; buf[i] = (255 << 24) | (l << 16) | (l << 8) | l; }
-        sCtx.putImageData(img, 0, 0);
-        S.timers.sRaf = requestAnimationFrame(loop);
-      };
-      cancelAnimationFrame(S.timers.sRaf);
-      loop();
       clearTimeout(S.timers.sHide);
-      S.timers.sHide = setTimeout(() => { staticCanvas.classList.remove('active'); cancelAnimationFrame(S.timers.sRaf); }, ms);
+      S.timers.sHide = setTimeout(() => staticCanvas.classList.remove('active'), ms);
     }
 
     function destroyPlayer() {
@@ -516,13 +507,13 @@
       unlockAudio();
       $('startup-screen').classList.add('hidden-splash');
       setInterval(() => {
-        if (!S.started) return;
+        if (!S.started || !$('hud-bottom').classList.contains('visible')) return;
         const ch = S.channels[S.idx], rt = S.runtime[ch], c = curTime(), d = curDur() || rt.dur;
         if (d > 0) rt.dur = d;
         const pct = d > 0 ? Math.min(100, Math.max(0, (c / d) * 100)) : 0;
         $('t-elapsed').textContent = fmt(c); $('t-total').textContent = d > 0 ? fmt(d) : '--:--';
         $('prog-fill').style.width = `${pct}%`; $('prog-dot').style.left = `${pct}%`;
-      }, 250);
+      }, 1000);
       setInterval(() => S.started && syncSheet(true), 15 * 60 * 1000);
       tune(0, true);
     }
